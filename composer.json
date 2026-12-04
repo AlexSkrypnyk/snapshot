@@ -31,7 +31,7 @@
         "phpbench/phpbench": "^1.7.1",
         "phpstan/phpstan": "^2.4.0",
         "phpunit/phpunit": "^12.5.47",
-        "rector/rector": "^2.9.2",
+        "rector/rector": "^2.9.3",
         "symfony/process": "^7.4.24"
     },
     "minimum-stability": "stable",
