@@ -159,7 +159,7 @@ jobs:
         with:
           # Get branch for PR from 'head_ref' or for branch from 'ref_name'.
           ref: ${{ github.head_ref || github.ref_name }}
-          token: ${{ secrets.GH_PAT }}
+          persist-credentials: false
 
       - name: Cache Composer dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -185,7 +185,12 @@ jobs:
           # Create fresh baseline
           composer benchmark-baseline
 
+      # The token is passed only to the push, so the dependency code that runs
+      # in the earlier steps can't read it from '.git/config'.
       - name: Commit and push baseline
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
@@ -194,5 +199,5 @@ jobs:
             echo "No changes to baseline"
           else
             git commit -m "Updated benchmark baseline."
-            git push
+            git push "https://x-access-token:${GH_PAT}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
           fi
