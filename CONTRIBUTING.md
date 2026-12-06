@@ -50,7 +50,7 @@ The `main` branch ruleset blocks the merge until these checks pass:
 - Every `Test PHP` job on PHP 8.3, 8.4 and 8.5, such as `PHP 8.4, Deps normal, ubuntu-latest`
 - `Benchmarks, PHP 8.3`, from `Benchmark PHP`
 - `codecov/patch` and `codecov/project`
-- `Security`, from `Audit`, which scans the code with CodeQL and Semgrep
+- `Security`, from `Audit`, which scans the workflows with CodeQL and the PHP code with Semgrep
 
 To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
 

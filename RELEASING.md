@@ -1,6 +1,6 @@
 # Releasing
 
-Follow this guide to release a new version of this project. It's for maintainers with write access to the repository. It covers what a release publishes and the steps to publish a version. To change the code, follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Follow this guide to release a new version of this project. It's for maintainers with the Maintain or Admin role on the repository, because the `tags` ruleset lets only those roles create a tag. It covers what a release publishes and the steps to publish a version. To change the code, follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 To change how this project releases, follow [Change the release process](#change-the-release-process).
 
