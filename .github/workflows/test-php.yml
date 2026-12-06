@@ -69,6 +69,7 @@ jobs:
           fi
 
       - name: Validate composer.json
+        shell: bash
         run: |
           composer --verbose validate
           composer normalize --dry-run
