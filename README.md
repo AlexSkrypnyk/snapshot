@@ -501,6 +501,16 @@ Additive for callers, breaking for direct implementers: `Rules::global()` (also 
 
 ## 🔒 Security
 
+Snapshot treats every directory it reads as trusted test input, such as your own fixtures. Run it only on directories you control.
+
+When it compares, diffs, patches or syncs directories, Snapshot handles its input this way:
+
+- It reads file content and runs none of it.
+- `patch()` takes each patched file's path from the diff file's location in the diffs directory. The text inside a diff sets no path.
+- A deletion marker such as `-README.md` removes that file or directory from the destination.
+- It copies a symlink as a link, so a link in a fixture can point outside the destination. A later patch, copy or deletion under that link changes files outside the destination.
+- A `.ignorecontent` file only selects which files to skip or compare.
+
 To report a vulnerability privately, follow [`SECURITY.md`](SECURITY.md). It also lists the versions that get security fixes.
 
 ---

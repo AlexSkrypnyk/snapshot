@@ -337,7 +337,7 @@ Key workflows:
 
 ## Security audit
 
-`.github/workflows/audit.yml` runs OpenSSF Scorecard, CodeQL and Semgrep on PHP. The results appear under **Security > Code scanning** in the GitHub repository.
+`.github/workflows/audit.yml` runs OpenSSF Scorecard, CodeQL on the workflows and Semgrep on the PHP code. The results appear under **Security > Code scanning** in the GitHub repository.
 
 
 

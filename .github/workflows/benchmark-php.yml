@@ -84,11 +84,13 @@ jobs:
 
       - name: Format performance results for PR comment
         if: github.event_name == 'pull_request'
+        env:
+          PERF_OUTCOME: ${{ steps.perf-test.outcome }}
         run: |
           echo "## 🚀 Performance Test Results" >> pr_comment.md
           echo "" >> pr_comment.md
 
-          if [ "${{ steps.perf-test.outcome }}" == "success" ]; then
+          if [ "${PERF_OUTCOME}" == "success" ]; then
             echo "✅ Performance is within acceptable limits (±5% threshold)" >> pr_comment.md
           else
             echo "⚠️ **Performance regression detected!** One or more benchmarks exceeded the ±5% threshold." >> pr_comment.md
@@ -128,7 +130,7 @@ jobs:
         run: |
           echo "## 📊 Performance Benchmark Results" > issue_comment.md
           echo "" >> issue_comment.md
-          echo "**Commit:** [\`${{ github.sha }}\`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})" >> issue_comment.md
+          echo "**Commit:** [\`${GITHUB_SHA}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})" >> issue_comment.md
           echo "**Date:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> issue_comment.md
           echo "<div>" >> issue_comment.md
           sed -n '/<table/,/<\/table>/p' .logs/performance-report.html >> issue_comment.md
@@ -145,9 +147,8 @@ jobs:
   benchmark-php-refresh:
     name: Refresh benchmark baseline
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.refresh_baseline == 'true' && github.ref != 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.refresh_baseline == 'true' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
 
-    # The baseline commit is pushed with the 'GH_PAT' token.
     permissions:
       contents: read
 
@@ -155,9 +156,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # Get branch for PR from 'head_ref' or for branch from 'ref_name'.
-          ref: ${{ github.head_ref || github.ref_name }}
-          token: ${{ secrets.GH_PAT }}
+          persist-credentials: false
 
       - name: Cache Composer dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -183,7 +182,53 @@ jobs:
           # Create fresh baseline
           composer benchmark-baseline
 
-      - name: Commit and push baseline
+      - name: Upload baseline as artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: benchmark-baseline
+          path: .phpbench/storage/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Dependency code can plant git hooks or config in its workspace, so the
+  # job that holds 'GH_PAT' runs none.
+  benchmark-php-refresh-push:
+    name: Push benchmark baseline
+    runs-on: ubuntu-latest
+    needs: benchmark-php-refresh
+
+    # The baseline commit is pushed with the 'GH_PAT' token.
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Remove existing baseline
+        run: rm -rf .phpbench/storage/
+
+      - name: Download baseline
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: benchmark-baseline
+          path: .phpbench/storage/
+
+      # The artifact was written by dependency code, so anything other than
+      # phpbench XML, such as a nested '.git' directory, is rejected.
+      - name: Check baseline files
+        run: |
+          UNEXPECTED="$(find .phpbench/storage -mindepth 1 ! -type d ! \( -type f -name '*.xml' \) -print)"
+          if [ -n "${UNEXPECTED}" ]; then
+            echo "Unexpected files in the baseline artifact:"
+            echo "${UNEXPECTED}"
+            exit 1
+          fi
+
+      - name: Commit baseline
+        id: commit
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
@@ -192,5 +237,17 @@ jobs:
             echo "No changes to baseline"
           else
             git commit -m "Updated benchmark baseline."
-            git push
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
           fi
+
+      - name: Push baseline
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          BRANCH: ${{ github.ref_name }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -z "${GH_PAT}" ]; then
+            echo "The GH_PAT secret is not set."
+            exit 1
+          fi
+          git push "https://x-access-token:${GH_PAT}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
