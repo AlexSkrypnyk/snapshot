@@ -311,7 +311,7 @@ The `SnapshotBench` class measures:
 ## CI/CD
 
 GitHub Actions workflows test across:
-- PHP versions: 8.3, 8.4, 8.5
+- PHP versions: 8.3, 8.4, 8.5, 8.6
 - Operating systems: Ubuntu, Windows
 - Separate jobs: lint, test, coverage upload (Codecov)
 
@@ -321,9 +321,24 @@ Lint, coverage threshold and Codecov upload run on the PHP 8.4 `normal` dependen
 
 Windows legs set `core.autocrlf false` and `core.symlinks true` before checkout, because fixtures are byte-compared and include symlinks.
 
+Every workflow starts from `permissions: {}` and grants each job only the permissions it needs. Composer installs in CI run with `--no-scripts`.
+
 Key workflows:
-- `.github/workflows/test-php.yml` - PHP testing
+- `.github/workflows/test-php.yml` - PHP testing, also run daily on a schedule
 - `.github/workflows/benchmark-php.yml` - Performance benchmarks
+- `.github/workflows/audit.yml` - Security audit
+- `.github/workflows/draft-release-notes.yml` - Keeps the draft release notes up to date
+
+
+## Releasing
+
+`RELEASING.md` describes how to release the project: where a release starts, what a release publishes and the checks that confirm it worked. When asked to release a version, follow it. Update it in the same change as any release workflow.
+
+
+## Security audit
+
+`.github/workflows/audit.yml` runs OpenSSF Scorecard, CodeQL and Semgrep on PHP. The results appear under **Security > Code scanning** in the GitHub repository.
+
 
 
 ## Updating from the template
@@ -345,3 +360,14 @@ This project was generated from a template and can pull the template's latest in
 3. Invoke the `update-consumer-scaffold` skill and follow its steps.
 
 The skill directory is fetched on demand and is git-ignored - it is not committed to the project.
+
+
+## Configure the GitHub repository
+
+When you are asked to configure the project's GitHub repository (settings, labels, security settings or rulesets), run the following command in the project root:
+
+```bash
+curl -fsSL https://getscaffold.dev/install.sh | bash -s -- github
+```
+
+It needs GitHub CLI (`gh`) and a token in `SCAFFOLD_GITHUB_TOKEN`; it never uses the logged-in `gh` account. It leaves the project files untouched. Add `--dry-run` to print the changes without making them, and run with `--help` for the section options.

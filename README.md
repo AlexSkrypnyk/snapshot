@@ -14,6 +14,10 @@
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/alexskrypnyk/snapshot)
 ![LICENSE](https://img.shields.io/github/license/alexskrypnyk/snapshot)
 ![Renovate](https://img.shields.io/badge/renovate-enabled-green?logo=renovatebot)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/alexskrypnyk/snapshot/badge)](https://scorecard.dev/viewer/?uri=github.com/alexskrypnyk/snapshot)
+<!-- To show the OpenSSF Best Practices badge, register the project at https://www.bestpractices.dev, replace PROJECT_ID with its ID and move the badge out of this comment.
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/PROJECT_ID/badge)](https://www.bestpractices.dev/projects/PROJECT_ID)
+-->
 
 </div>
 
@@ -493,11 +497,11 @@ Additive for callers, breaking for direct implementers: `Rules::global()` (also 
 
 ## 🤝 Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for local development setup, the linting and testing commands, and how to run the performance benchmarks.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) lists the commands that install the dependencies and run the linters, tests and performance benchmarks. [`RELEASING.md`](RELEASING.md) lists the steps to release a version.
 
-## 🔄 Updating
+## 🔒 Security
 
-To pull the latest infrastructure from the template into this project, ask Claude Code to "update scaffold" - see [`AGENTS.md`](AGENTS.md) for details.
+To report a vulnerability privately, follow [`SECURITY.md`](SECURITY.md). It also lists the versions that get security fixes.
 
 ---
 _This repository was created using the [Scaffold](https://getscaffold.dev/) project template_

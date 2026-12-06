@@ -16,15 +16,24 @@ on:
         type: boolean
         default: false
 
+permissions: {}
+
 jobs:
   benchmark-php:
     name: Benchmarks, PHP 8.3
     runs-on: ubuntu-latest
     if: github.event_name != 'workflow_dispatch' || github.event.inputs.refresh_baseline != 'true'
 
+    permissions:
+      contents: read
+      issues: write # Post the results to the performance benchmarks issue.
+      pull-requests: write # Post the results as a PR comment.
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Cache Composer dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -39,7 +48,7 @@ jobs:
           coverage: none
 
       - name: Install dependencies
-        run: composer install
+        run: composer install --no-scripts
 
       - name: Run performance tests with baseline comparison
         id: perf-test
@@ -138,6 +147,10 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.refresh_baseline == 'true' && github.ref != 'refs/heads/main'
 
+    # The baseline commit is pushed with the 'GH_PAT' token.
+    permissions:
+      contents: read
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -159,7 +172,7 @@ jobs:
           coverage: none
 
       - name: Install dependencies
-        run: composer install
+        run: composer install --no-scripts
 
       - name: Run baseline refresh
         run: |
