@@ -47,9 +47,10 @@ Follow these rules for every pull request:
 
 The `main` branch ruleset blocks the merge until these checks pass:
 
-- Every `Test PHP` job on PHP 8.3, 8.4 and 8.5, such as `PHP 8.4, Deps normal, ubuntu-latest`
+- Every `Test PHP` job, such as `PHP 8.4, Deps normal, ubuntu-latest`
 - `Benchmarks, PHP 8.3`, from `Benchmark PHP`
 - `codecov/patch` and `codecov/project`
+- `Audit`, which rates the repository's security practices with OpenSSF Scorecard
 - `Security`, from `Audit`, which scans the workflows with CodeQL and the PHP code with Semgrep
 
 To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
