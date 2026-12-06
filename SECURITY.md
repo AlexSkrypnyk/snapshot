@@ -8,7 +8,7 @@ Security fixes go into the latest `1.x` release only. Older releases get no back
 
 ## Report a vulnerability
 
-Report a vulnerability privately, so it stays hidden until a fix is out. Open a [private security advisory](https://github.com/alexskrypnyk/snapshot/security/advisories/new). The same form opens from **Report a vulnerability** on the repository's **Security** tab.
+Report a vulnerability privately, so it stays hidden until a fix is out. Open a [private security advisory](https://github.com/alexskrypnyk/snapshot/security/advisories/new). The same form opens from **Report a vulnerability** on the repository's **Security** tab. If you can't use the form, email [alex@drevops.com](mailto:alex@drevops.com).
 
 Keep the details out of public issues, pull requests and discussions.
 
