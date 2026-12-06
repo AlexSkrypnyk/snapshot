@@ -84,11 +84,13 @@ jobs:
 
       - name: Format performance results for PR comment
         if: github.event_name == 'pull_request'
+        env:
+          PERF_OUTCOME: ${{ steps.perf-test.outcome }}
         run: |
           echo "## 🚀 Performance Test Results" >> pr_comment.md
           echo "" >> pr_comment.md
 
-          if [ "${{ steps.perf-test.outcome }}" == "success" ]; then
+          if [ "${PERF_OUTCOME}" == "success" ]; then
             echo "✅ Performance is within acceptable limits (±5% threshold)" >> pr_comment.md
           else
             echo "⚠️ **Performance regression detected!** One or more benchmarks exceeded the ±5% threshold." >> pr_comment.md
@@ -128,7 +130,7 @@ jobs:
         run: |
           echo "## 📊 Performance Benchmark Results" > issue_comment.md
           echo "" >> issue_comment.md
-          echo "**Commit:** [\`${{ github.sha }}\`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})" >> issue_comment.md
+          echo "**Commit:** [\`${GITHUB_SHA}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})" >> issue_comment.md
           echo "**Date:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> issue_comment.md
           echo "<div>" >> issue_comment.md
           sed -n '/<table/,/<\/table>/p' .logs/performance-report.html >> issue_comment.md
