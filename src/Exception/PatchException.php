@@ -28,6 +28,7 @@ class PatchException extends SnapshotException {
   public function __construct(
     string $message,
     protected ?string $filePath = NULL,
+    // phpcs:ignore DrevOps.NamingConventions.ParameterNaming.NotSnakeCase -- The sniff misreads a promoted property typed with '|null' as a parameter.
     protected int|string|null $lineNumber = NULL,
     protected ?string $lineContent = NULL,
     int $code = 0,
