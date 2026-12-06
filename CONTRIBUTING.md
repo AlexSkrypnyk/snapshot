@@ -42,13 +42,15 @@ Follow these rules for every pull request:
 
 - Open the pull request against `main`.
 - Add tests with every feature and every bug fix. A test for a bug fix fails without the fix.
-- Make every check on the pull request pass. The `main` branch ruleset blocks the merge until they do.
+- Follow the Drupal and DrevOps coding standards. Run `composer lint` and `composer test` before you push.
+- Make every check on the pull request pass.
 
-The checks come from these workflows:
+The `main` branch ruleset blocks the merge until these checks pass:
 
-- `Test PHP`
-- `Benchmark PHP`
-- `Audit`, which scans the code with CodeQL
+- Every `Test PHP` job on PHP 8.3, 8.4 and 8.5, such as `PHP 8.4, Deps normal, ubuntu-latest`
+- `Benchmarks, PHP 8.3`, from `Benchmark PHP`
+- `codecov/patch` and `codecov/project`
+- `Security`, from `Audit`, which scans the code with CodeQL and Semgrep
 
 To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
 
