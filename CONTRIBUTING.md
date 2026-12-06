@@ -1,32 +1,22 @@
 # Contributing
 
-Thank you for considering a contribution to this project. This guide covers setting up a local environment and running the linting, tests and benchmarks.
+Thank you for considering a contribution to this project. Follow this guide to install the dependencies and run the same linters and tests that CI runs on your pull request. Run the section for each stack your change touches, from the repository root. To release a version, follow [`RELEASING.md`](RELEASING.md).
 
-## Local setup
+## PHP
+
+Install the dependencies, then run the linters and the tests:
 
 ```bash
 composer install
-```
-
-## Linting
-
-`composer lint` runs PHP_CodeSniffer, PHPStan and Rector in check mode. `composer lint-fix` applies the fixes that Rector and PHP Code Beautifier can make automatically.
-
-```bash
 composer lint
-composer lint-fix
+composer test
 ```
 
-## Tests
+To fix the PHP_CodeSniffer and Rector issues that the linters report, run `composer lint-fix`. To write a coverage report to `.logs/`, enable the PCOV or Xdebug extension and run `composer test-coverage`. Xdebug also needs `XDEBUG_MODE=coverage`.
+
+To run a single test file or a single test method:
 
 ```bash
-# Run the whole suite.
-composer test
-
-# Run the suite with coverage reports in .logs/.
-composer test-coverage
-
-# Run a single file or a single test.
 vendor/bin/phpunit tests/phpunit/Unit/SnapshotTest.php
 vendor/bin/phpunit --filter testMethodName
 ```
@@ -45,3 +35,41 @@ composer benchmark-baseline
 # Verify a benchmark runs, without the full suite.
 vendor/bin/phpbench run benchmarks/SnapshotBench.php --iterations=1 --revs=1
 ```
+
+## Submit a change
+
+Follow these rules for every pull request:
+
+- Open the pull request against `main`.
+- Add tests with every feature and every bug fix. A test for a bug fix fails without the fix.
+- Make every check on the pull request pass. The `main` branch ruleset blocks the merge until they do.
+
+The checks come from these workflows:
+
+- `Test PHP`
+- `Benchmark PHP`
+- `Audit`, which scans the code with CodeQL
+
+To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
+
+## Maintain the project
+
+Only the project's maintainers need the steps in this section.
+
+### Update from the template
+
+To pull the latest infrastructure from the Scaffold template into this project, ask Claude Code to "update scaffold". Claude Code follows the instructions in [`AGENTS.md`](AGENTS.md).
+
+### Configure the GitHub repository
+
+To apply the Scaffold repository settings, labels, security settings and rulesets to this project's GitHub repository, run the following command in the project's root directory:
+
+```bash
+curl -fsSL https://getscaffold.dev/install.sh | bash -s -- github --no-github-labels-prune
+```
+
+The `--no-github-labels-prune` flag keeps the labels outside the Scaffold list, such as the `A1`-`A8` labels. Without the flag, the command deletes those labels from the repository and from every issue and pull request.
+
+The command needs [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. The [GitHub repository setup](https://getscaffold.dev/github) page lists the permissions the token needs.
+
+After the repository is configured, follow [Harden your project](https://getscaffold.dev/harden) for the security steps that only the project's owner can take, such as earning the OpenSSF Best Practices badge.

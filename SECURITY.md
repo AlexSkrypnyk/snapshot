@@ -1,18 +1,26 @@
-# Security Policy
+# Security policy
+
+This page is for anyone who finds a security issue in this project.
 
 ## Supported versions
 
-Security fixes are released for the latest `1.x` release. Older releases do not receive backported fixes.
+Security fixes go into the latest `1.x` release only. Older releases get no backported fixes. Before you report an issue, confirm that it affects the latest release or `main`.
 
-| Version | Supported          |
-|---------|--------------------|
-| 1.x     | :white_check_mark: |
-| < 1.0   | :x:                |
+## Report a vulnerability
 
-## Reporting a vulnerability
+Report a vulnerability privately, so it stays hidden until a fix is out. Open a [private security advisory](https://github.com/alexskrypnyk/snapshot/security/advisories/new). The same form opens from **Report a vulnerability** on the repository's **Security** tab.
 
-Please do not report security vulnerabilities through public GitHub issues, pull requests, or discussions.
+Keep the details out of public issues, pull requests and discussions.
 
-Report them privately through [GitHub Security Advisories](https://github.com/alexskrypnyk/snapshot/security/advisories/new). Include the affected version, a description of the issue, and the steps needed to reproduce it.
+Include the following in your report:
 
-You can expect an initial response within 7 days. If the report is accepted, a fix is released and an advisory published crediting you, unless you ask to remain anonymous.
+- The affected version, or the commit on `main`
+- What an attacker can do with the issue
+- The steps to reproduce it, with a proof of concept when you have one
+- Any fix or workaround you know of
+
+## What happens after you report
+
+We reply to every report within 7 days. When we confirm the issue, we agree a disclosure date with you and prepare the fix in a private fork.
+
+We disclose the issue in a GitHub security advisory, published with the release that fixes it. The advisory credits you unless you ask to stay anonymous, and it carries a CVE identifier when the issue needs one.
