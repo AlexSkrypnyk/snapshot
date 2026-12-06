@@ -187,8 +187,8 @@ jobs:
         with:
           name: benchmark-baseline
           path: .phpbench/storage/
-          include-hidden-files: true
           if-no-files-found: error
+          retention-days: 1
 
   # Dependency code can plant git hooks or config in its workspace, so the
   # job that holds 'GH_PAT' runs none.
@@ -216,7 +216,32 @@ jobs:
           name: benchmark-baseline
           path: .phpbench/storage/
 
-      - name: Commit and push baseline
+      # The artifact was written by dependency code, so anything other than
+      # phpbench XML, such as a nested '.git' directory, is rejected.
+      - name: Check baseline files
+        run: |
+          UNEXPECTED="$(find .phpbench/storage -mindepth 1 ! -type d ! \( -type f -name '*.xml' \) -print)"
+          if [ -n "${UNEXPECTED}" ]; then
+            echo "Unexpected files in the baseline artifact:"
+            echo "${UNEXPECTED}"
+            exit 1
+          fi
+
+      - name: Commit baseline
+        id: commit
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add .phpbench/storage/
+          if git diff --staged --quiet; then
+            echo "No changes to baseline"
+          else
+            git commit -m "Updated benchmark baseline."
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Push baseline
+        if: steps.commit.outputs.changed == 'true'
         env:
           BRANCH: ${{ github.ref_name }}
           GH_PAT: ${{ secrets.GH_PAT }}
@@ -225,12 +250,4 @@ jobs:
             echo "The GH_PAT secret is not set."
             exit 1
           fi
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git add .phpbench/storage/
-          if git diff --staged --quiet; then
-            echo "No changes to baseline"
-          else
-            git commit -m "Updated benchmark baseline."
-            git push "https://x-access-token:${GH_PAT}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
-          fi
+          git push "https://x-access-token:${GH_PAT}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
