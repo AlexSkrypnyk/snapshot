@@ -497,6 +497,8 @@ Additive for callers, breaking for direct implementers: `Rules::global()` (also 
 
 ## 🤝 Contributing
 
+To report a bug or request a feature, [open an issue](https://github.com/alexskrypnyk/snapshot/issues/new). Search the [existing issues](https://github.com/alexskrypnyk/snapshot/issues) first.
+
 [`CONTRIBUTING.md`](CONTRIBUTING.md) lists the commands that install the dependencies and run the linters, tests and performance benchmarks. [`RELEASING.md`](RELEASING.md) lists the steps to release a version.
 
 ## 🔒 Security

@@ -52,8 +52,9 @@ The `main` branch ruleset blocks the merge until these checks pass:
 - `codecov/patch` and `codecov/project`
 - `Audit`, which rates the repository's security practices with OpenSSF Scorecard
 - `Security`, from `Audit`, which scans the workflows with CodeQL and the PHP code with Semgrep
+- The `CodeQL`, `Semgrep OSS` and `Scorecard` code scanning results
 
-The ruleset also blocks the merge while CodeQL finds a high or critical security alert, or any error-level alert, in the pull request's workflows. Semgrep and Scorecard alerts don't block the merge.
+The ruleset also blocks the merge while CodeQL or Semgrep finds a high or critical security alert, or any error-level alert, in the pull request's changes. Scorecard alerts don't block the merge.
 
 To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
 
