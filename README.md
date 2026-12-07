@@ -14,7 +14,7 @@
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/alexskrypnyk/snapshot)
 ![LICENSE](https://img.shields.io/github/license/alexskrypnyk/snapshot)
 ![Renovate](https://img.shields.io/badge/renovate-enabled-green?logo=renovatebot)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/alexskrypnyk/snapshot/badge)](https://scorecard.dev/viewer/?uri=github.com/alexskrypnyk/snapshot)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/AlexSkrypnyk/snapshot/badge)](https://scorecard.dev/viewer/?uri=github.com/AlexSkrypnyk/snapshot)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17600/badge)](https://www.bestpractices.dev/projects/17600)
 
 </div>
