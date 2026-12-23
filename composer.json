@@ -30,9 +30,9 @@
         "ergebnis/composer-normalize": "^2.59.0",
         "phpbench/phpbench": "^1.7.1",
         "phpstan/phpstan": "^2.4.0",
-        "phpunit/phpunit": "^12.5.49",
+        "phpunit/phpunit": "^12.5.50",
         "rector/rector": "^2.9.6",
-        "symfony/process": "^7.4.26"
+        "symfony/process": "^7.4.27"
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
