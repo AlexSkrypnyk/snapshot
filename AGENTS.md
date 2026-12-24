@@ -142,7 +142,7 @@ composer install
 
 3. **Rector** - PHP 8.3 modernization
    - Config: `rector.php`
-   - Sets: PHP_83, CODE_QUALITY, CODING_STYLE, DEAD_CODE, TYPE_DECLARATION
+   - Sets: PHP_83, CODE_QUALITY, CODING_STYLE, DEAD_CODE, TYPE_DECLARATION, PHPUNIT_CODE_QUALITY and the PHPUnit version set detected from Composer
 
 ### Coding Conventions
 
@@ -170,7 +170,8 @@ tests/phpunit/
 │   ├── RulesTest.php
 │   ├── SnapshotBuilderTest.php
 │   ├── SnapshotTest.php
-│   └── SnapshotTraitTest.php
+│   ├── SnapshotTraitTest.php
+│   └── SymlinkPermutationsTest.php
 ├── Functional/              # Integration tests - subprocess testing
 │   ├── FunctionalTestCase.php
 │   ├── SnapshotTraitUpdateTest.php
@@ -188,7 +189,7 @@ tests/phpunit/
 - Use PHPUnit 12 attributes: `#[CoversClass()]`, `#[DataProvider()]`
 - Data provider method names start with `dataProvider`
 - Use `UnitTestCase` as base class (includes `SnapshotTrait` and `LocationsTrait`)
-- Functional tests use `FunctionalTestCase` which adds `ProcessTrait`
+- Functional tests use `FunctionalTestCase` which adds `ProcessTrait` and `EnvTrait`
 
 ### Fixture Directory Structure
 
@@ -202,10 +203,10 @@ scenario_name/
     └── ...files...
 ```
 
-For diff/patch tests (`tests/phpunit/Fixtures/diff/`):
+For diff/patch tests (`tests/phpunit/Fixtures/diff/`), every scenario shares 1 baseline:
 ```
+baseline/                # Original state
 scenario_name/
-├── baseline/            # Original state
 ├── diff/                # Patch files to apply
 └── result/              # Expected result after patching
 ```
@@ -217,6 +218,7 @@ Controls which files are compared. Supports patterns:
 - `dir/` - Skip entire directory
 - `!important.txt` - Include file (override skip)
 - `^content.txt` - Ignore content differences (compare existence only)
+- `!^content.txt` - Compare content (override ignored content)
 
 
 ## SnapshotTrait Usage
@@ -263,9 +265,9 @@ CLI that runs PHPUnit per dataset with `UPDATE_SNAPSHOTS=1` (in parallel, with t
 vendor/bin/update-snapshots testMySnapshot tests/snapshots
 ```
 
-**Exit-code contract**: successfully updating snapshots is the expected outcome and exits `0`. The script exits non-zero **only** when a dataset genuinely cannot be updated - a non-snapshot failure or a timeout.
+**Exit-code contract**: successfully updating snapshots is the expected outcome and exits `0`. The script exits non-zero when a dataset can't be updated (a non-snapshot failure or a timeout), when it can't start or when a signal stops it.
 
-A per-dataset PHPUnit run still exits non-zero when it updates a snapshot (the assertion fails before `tearDown()` rewrites it). The script reclassifies such runs as "updated" by detecting `SnapshotTrait`'s `[SNAPSHOT] Baseline updated` / `[SNAPSHOT] Diffs updated` completion markers in the captured output - so those marker strings are a contract shared with `src/Testing/SnapshotTrait.php`; keep them in sync.
+A per-dataset PHPUnit run still exits non-zero when it updates a snapshot (the assertion fails before `tearDown()` rewrites it). The script reclassifies such runs as "updated" by detecting `SnapshotTrait`'s `[SNAPSHOT] Baseline updated` / `[SNAPSHOT] Diffs updated` completion markers in the captured error output - so those marker strings are a contract shared with `src/Testing/SnapshotTrait.php`; keep them in sync.
 
 Functional tests run the script as a subprocess against fixtures in `tests/phpunit/Fixtures/functional_update/`. Coverage measures `src/` only, so `bin/` is not coverage-gated.
 
@@ -304,9 +306,9 @@ The `SnapshotBench` class measures:
 ### Baseline Management
 
 - Baseline benchmarks stored in `.phpbench/storage/` directory
-- CI compares new benchmarks against baseline with ±5% threshold
-- Performance regressions exceeding ±5% will fail CI checks
-- Update baseline manually: `composer benchmark-baseline`
+- CI fails when a benchmark runs more than 5% slower than the baseline
+- Update baseline locally: `composer benchmark-baseline`
+- Update baseline in CI: run the `Benchmark PHP` workflow on a branch other than `main` with the `refresh_baseline` input
 
 
 ## CI/CD
@@ -314,11 +316,11 @@ The `SnapshotBench` class measures:
 GitHub Actions workflows test across:
 - PHP versions: 8.3, 8.4, 8.5, 8.6
 - Operating systems: Ubuntu, Windows
-- Separate jobs: lint, test, coverage upload (Codecov)
+- Dependency versions: `normal`, `lowest`
 
-Job names end with the OS, e.g. `PHP 8.4, Deps normal, windows-latest`.
+Test job names end with the OS, for example `PHP 8.4, Deps normal, windows-latest`.
 
-Lint and the coverage threshold run on the PHP 8.4 `normal` dependency `ubuntu-latest` leg only. The `Report coverage` job posts that leg's coverage comment and uploads it to Codecov after every leg passes.
+Lint and the coverage threshold run on the PHP 8.4 `normal` dependency `ubuntu-latest` leg only. The `Report coverage` job posts that leg's coverage comment and uploads it to Codecov after every leg passes. It skips the Codecov upload on pull requests from forks.
 
 A job that installs Composer dependencies holds no write permission and no secret. Reports that need either are posted by a separate job that only downloads the artifact. `tests/phpunit/Unit/ProjectConfigTest.php` checks this.
 
@@ -331,6 +333,7 @@ Key workflows:
 - `.github/workflows/benchmark-php.yml` - Performance benchmarks
 - `.github/workflows/audit.yml` - Security audit
 - `.github/workflows/draft-release-notes.yml` - Keeps the draft release notes up to date
+- `.github/workflows/assign-author.yml` - Assigns a pull request to its author
 
 
 ## Releasing
