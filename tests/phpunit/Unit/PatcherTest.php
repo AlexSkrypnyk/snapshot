@@ -551,6 +551,7 @@ final class PatcherTest extends UnitTestCase {
     yield 'no marker, source with a final newline' => ["a\nb\n", "@@ -1,2 +1,2 @@\n a\n-b\n+c\n", "a\nc\n"];
     yield 'LF diff, CRLF source' => ["a\r\nb\r\n", "@@ -1,2 +1,2 @@\n a\n-b\n+c\n", "a\r\nc\r\n"];
     yield 'LF diff, CRLF source, no final newline' => ["a\r\nb", "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file\n", "a\r\nc"];
+    yield 'LF diff, mixed source' => ["a\r\nb\n", "@@ -1,2 +1,2 @@\n-a\n+c\n b\n", "c\r\nb\n"];
     yield 'converted diff, LF source' => ["a\nb\n", "@@ -1,2 +1,2 @@\r\n a\r\n-b\r\n+c\r\n", "a\nc\n"];
     yield 'converted diff, CRLF source' => ["a\r\nb\r\n", "@@ -1,2 +1,2 @@\r\n a\r\n-b\r\n+c\r\n", "a\r\nc\r\n"];
     yield 'converted diff, removed final newline' => ["a\n", "@@ -1 +1 @@\r\n-a\r\n+b\r\n\\ No newline at end of file\r\n", 'b'];

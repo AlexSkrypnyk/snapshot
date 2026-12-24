@@ -202,6 +202,7 @@ class Patcher implements PatcherInterface {
 
     $src_hunk = [];
     $dst_hunk = [];
+    $context = [];
     $src_remaining = $src_size;
     $dst_remaining = $dst_size;
     $operation = '';
@@ -245,6 +246,7 @@ class Patcher implements PatcherInterface {
           break;
 
         default:
+          $context[count($dst_hunk)] = count($src_hunk);
           $src_hunk[] = $content;
           $dst_hunk[] = $content;
           $src_remaining--;
@@ -270,6 +272,10 @@ class Patcher implements PatcherInterface {
       // The source and the diff differ only in line endings, so one of them
       // was converted. The result keeps the line endings of the source.
       $dst_hunk = static::convertLineEndings($dst_hunk, $src_hunk_slice, $dst_unterminated);
+
+      foreach ($context as $dst_line => $src_line) {
+        $dst_hunk[$dst_line] = $src_hunk_slice[$src_line];
+      }
     }
 
     array_splice($this->dstLines[$dst], $dst_idx, count($src_hunk), $dst_hunk);
