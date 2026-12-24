@@ -856,18 +856,22 @@ final class SnapshotTest extends UnitTestCase {
       $this->markTestSkipped('Symlinks are not supported on this system.');
     }
 
-    $this->createFiles(self::$sut . '/baseline', ['t.txt' => 't', 'to_link.txt' => 'a']);
+    $this->createFiles(self::$sut . '/baseline', ['t.txt' => 't', 'to_link.txt' => 'a', 'changed.txt' => "a\n", 'deleted.txt' => 'a']);
     $this->createRelativeSymlink(self::$sut . '/baseline/to_file.txt', 't.txt');
-    $this->createFiles(self::$sut . '/actual', ['t.txt' => 't', 'to_file.txt' => 'b']);
+    $this->createFiles(self::$sut . '/actual', ['t.txt' => 't', 'to_file.txt' => 'b', 'changed.txt' => "b\n"]);
     $this->createRelativeSymlink(self::$sut . '/actual/to_link.txt', 't.txt');
     $this->createFiles(self::$sut . '/diffs', ['to_link.txt' => 'old', 'outside.txt' => 'outside']);
-    $this->createRelativeSymlink(self::$sut . '/diffs/to_file.txt', 'outside.txt');
+    foreach (['to_file.txt', 'changed.txt', '-deleted.txt'] as $link) {
+      $this->createRelativeSymlink(self::$sut . '/diffs/' . $link, 'outside.txt');
+    }
 
     Snapshot::diff(self::$sut . '/baseline', self::$sut . '/actual', self::$sut . '/diffs');
 
     $this->assertTrue(is_link(self::$sut . '/diffs/to_link.txt'));
-    $this->assertFalse(is_link(self::$sut . '/diffs/to_file.txt'));
-    $this->assertSame('b', file_get_contents(self::$sut . '/diffs/to_file.txt'));
+    foreach (['to_file.txt' => 'b', 'changed.txt' => "@@ -1 +1 @@\n-a\n+b\n", '-deleted.txt' => ''] as $path => $content) {
+      $this->assertFalse(is_link(self::$sut . '/diffs/' . $path));
+      $this->assertSame($content, file_get_contents(self::$sut . '/diffs/' . $path));
+    }
     $this->assertSame('outside', file_get_contents(self::$sut . '/diffs/outside.txt'));
   }
 
