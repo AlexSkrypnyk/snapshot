@@ -591,9 +591,11 @@ Options:
   --root=<path>         Path to project root directory (default: current dir)
   --test-dir=<path>     Directory containing tests (default: tests)
   --timeout=<seconds>   Timeout for each test run (default: 30)
-  --retries=<count>     Max retries for timed out tests (default: 12)
+  --retries=<count>     Max runs for a dataset that times out, including the
+                        first run (default: 12)
   --jobs=<count>        Number of parallel jobs for scenarios (default: 4)
-  --debug               Show PHPUnit output for failed tests.
+  --debug               Show PHPUnit output for each dataset that was updated,
+                        failed or timed out.
   --help                This help.
 
 Examples:
@@ -614,9 +616,9 @@ EOF;
 /**
  * Run datasets, keeping up to a given number of PHPUnit processes alive.
  *
- * A sequential run is the same engine with a concurrency of one. Progress is
- * drawn into the alternate screen when the caller has entered TUI mode, and
- * printed as one line per dataset otherwise.
+ * A sequential run uses the same engine with 1 job. Progress is drawn into the
+ * alternate screen when the caller has entered TUI mode, and printed as 1 line
+ * per dataset otherwise.
  *
  * @param array<string> $datasets
  *   Dataset names to run.
@@ -798,9 +800,6 @@ function poll_task(array $task, array $config): array {
     $exit_code = EXIT_CODE_TIMEOUT;
   }
   else {
-    // Capture the exit code from proc_get_status(): the first call that
-    // reports the process stopped reaps the child, so a later proc_close()
-    // returns -1 on PHP < 8.3. proc_close() below only releases the handle.
     $exit_code = $status['exitcode'];
   }
 
@@ -904,7 +903,7 @@ function build_phpunit_command(array $config, array $arguments, array $env = [],
   // the command, and 'env' carries the variables without turning the command
   // into an assignment that some shells decline to exec. Without both, a
   // shell can survive as an intermediary that dies on a signal without
-  // passing it on, orphaning everything below it.
+  // passing it on, so its child processes keep running.
   $prefix = ['exec', 'env', 'XDEBUG_MODE=off'];
 
   foreach ($env as $name => $value) {
@@ -1077,9 +1076,9 @@ function kill_all_tasks(): void {
     return;
   }
 
-  // The handle covers the process the shell became, and the sweep covers
-  // whatever that process spawned below it. Both are signalled, so the
-  // guarantee does not depend on the shape of the tree a platform builds.
+  // The handle covers the process that replaced the shell, and
+  // descendant_pids() covers the processes below it. Both are signalled,
+  // because the process tree differs between platforms.
   $pids = [];
 
   foreach ($tasks as $task) {
@@ -1102,8 +1101,8 @@ function kill_all_tasks(): void {
     usleep(KILL_GRACE_INTERVAL);
   }
 
-  // Escalate before any handle is closed, so no reaped process number is
-  // signalled after the system is free to hand it to somebody else.
+  // Send SIGKILL before any handle is closed, because the system can reuse
+  // the ID of a reaped process.
   signal_pids($pids, SIGNAL_KILL);
 
   foreach ($tasks as $task) {
