@@ -32,7 +32,8 @@
         "phpstan/phpstan": "^2.4.0",
         "phpunit/phpunit": "^12.5.50",
         "rector/rector": "^2.9.7",
-        "symfony/process": "^7.4.27"
+        "symfony/process": "^7.4.27",
+        "symfony/yaml": "^7.4.25"
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
@@ -66,6 +67,9 @@
             },
             "abandoned": {
                 "audit": "report"
+            },
+            "cooldown": {
+                "period": "3 days"
             }
         },
         "sort-packages": true

@@ -166,6 +166,7 @@ tests/phpunit/
 │   ├── IndexTest.php
 │   ├── PatcherTest.php
 │   ├── PatchExceptionTest.php
+│   ├── ProjectConfigTest.php
 │   ├── RulesTest.php
 │   ├── SnapshotBuilderTest.php
 │   ├── SnapshotTest.php
@@ -317,11 +318,13 @@ GitHub Actions workflows test across:
 
 Job names end with the OS, e.g. `PHP 8.4, Deps normal, windows-latest`.
 
-Lint, coverage threshold and Codecov upload run on the PHP 8.4 `normal` dependency `ubuntu-latest` leg only.
+Lint and the coverage threshold run on the PHP 8.4 `normal` dependency `ubuntu-latest` leg only. The `Report coverage` job posts that leg's coverage comment and uploads it to Codecov after every leg passes.
+
+A job that installs Composer dependencies holds no write permission and no secret. Reports that need either are posted by a separate job that only downloads the artifact. `tests/phpunit/Unit/ProjectConfigTest.php` checks this.
 
 Windows legs set `core.autocrlf false` and `core.symlinks true` before checkout, because fixtures are byte-compared and include symlinks.
 
-Every workflow starts from `permissions: {}` and grants each job only the permissions it needs. Composer installs in CI run with `--no-scripts`.
+Every workflow starts from `permissions: {}` and grants each job only the permissions it needs. Composer installs in CI run with `--no-scripts`. `config.policy.cooldown` in `composer.json` holds back releases younger than 3 days, the same age as `minimumReleaseAge` in `renovate.json`.
 
 Key workflows:
 - `.github/workflows/test-php.yml` - PHP testing, also run daily on a schedule
@@ -370,10 +373,24 @@ The skill directory is fetched on demand and is git-ignored - it is not committe
 
 ## Configure the GitHub repository
 
-When you are asked to configure the project's GitHub repository (settings, labels, security settings or rulesets), run the following command in the project root:
+When you are asked to configure the project's GitHub repository (settings, labels, security settings or rulesets), run the following commands in the project root:
 
-```bash
-curl -fsSL https://getscaffold.dev/install.sh | bash -s -- github --no-github-labels-prune
-```
+1. Download the installer of the latest template release:
 
-Keep `--no-github-labels-prune`: without it, the command deletes every label outside the Scaffold list, including the `A1`-`A8` labels. It needs GitHub CLI (`gh`) and a token in `SCAFFOLD_GITHUB_TOKEN`; it never uses the logged-in `gh` account. It leaves the project files untouched. Add `--dry-run` to print the changes without making them, and run with `--help` for the section options.
+   ```bash
+   curl -fsSL --create-dirs https://getscaffold.dev/install.sh -o .artifacts/tmp/install.sh
+   ```
+
+2. Verify that the template's release workflow built the installer. If the command fails, stop and don't run the installer:
+
+   ```bash
+   gh attestation verify .artifacts/tmp/install.sh --repo AlexSkrypnyk/scaffold
+   ```
+
+3. Run the installer:
+
+   ```bash
+   bash .artifacts/tmp/install.sh github --no-github-labels-prune
+   ```
+
+Keep `--no-github-labels-prune`: without it, the command deletes every label outside the Scaffold list, including the `A1`-`A8` labels. It needs GitHub CLI (`gh`) and a token in `SCAFFOLD_GITHUB_TOKEN`; step 2 uses the logged-in `gh` account, and the installer never does. It leaves the project files untouched. Add `--dry-run` to print the changes without making them, and run with `--help` for the section options.
