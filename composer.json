@@ -67,9 +67,6 @@
             },
             "abandoned": {
                 "audit": "report"
-            },
-            "cooldown": {
-                "period": "3 days"
             }
         },
         "sort-packages": true

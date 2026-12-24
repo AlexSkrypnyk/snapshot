@@ -324,7 +324,7 @@ A job that installs Composer dependencies holds no write permission and no secre
 
 Windows legs set `core.autocrlf false` and `core.symlinks true` before checkout, because fixtures are byte-compared and include symlinks.
 
-Every workflow starts from `permissions: {}` and grants each job only the permissions it needs. Composer installs in CI run with `--no-scripts`. `config.policy.cooldown` in `composer.json` holds back releases younger than 3 days, the same age as `minimumReleaseAge` in `renovate.json`.
+Every workflow starts from `permissions: {}` and grants each job only the permissions it needs. Composer installs in CI run with `--no-scripts`. Renovate groups GitHub Actions updates in their own pull request, which a maintainer merges by hand.
 
 Key workflows:
 - `.github/workflows/test-php.yml` - PHP testing, also run daily on a schedule

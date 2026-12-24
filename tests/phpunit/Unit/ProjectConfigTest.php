@@ -139,17 +139,22 @@ final class ProjectConfigTest extends UnitTestCase {
     }
   }
 
-  public function testComposerCooldownMatchesRenovate(): void {
-    $composer = json_decode(File::read(self::$root . '/composer.json'), flags: JSON_THROW_ON_ERROR);
-    $renovate = json_decode(File::read(self::$root . '/renovate.json'), flags: JSON_THROW_ON_ERROR);
+  /**
+   * Test that Renovate updates GitHub Actions in a group without automerge.
+   */
+  public function testActionsUpdatesAreNotAutomerged(): void {
+    $renovate = json_decode(File::read(self::$root . '/renovate.json'), TRUE, flags: JSON_THROW_ON_ERROR);
 
-    $this->assertInstanceOf(\stdClass::class, $composer);
-    $this->assertInstanceOf(\stdClass::class, $renovate);
+    $this->assertIsArray($renovate);
+    $this->assertIsArray($renovate['packageRules']);
 
-    $period = $composer->config->policy->cooldown->period ?? NULL;
+    // Renovate applies the rules in order, so the last rule takes precedence.
+    $rule = end($renovate['packageRules']);
 
-    $this->assertNotNull($period);
-    $this->assertSame($renovate->minimumReleaseAge ?? NULL, $period);
+    $this->assertIsArray($rule);
+    $this->assertSame(['github-actions'], $rule['matchManagers']);
+    $this->assertSame('github-actions', $rule['groupSlug']);
+    $this->assertFalse($rule['automerge']);
   }
 
   /**
