@@ -185,11 +185,14 @@ trait SnapshotTrait {
     $rules_dir = File::tmpdir($tmp, '.snapshot-rules-');
     $this->snapshotCopyIgnoreContent($baseline, $rules_dir);
 
-    File::rmdir($baseline);
-    Snapshot::sync($actual, $baseline, placeholder_ignored_content: TRUE);
-
-    $this->snapshotCopyIgnoreContent($rules_dir, $baseline);
-    File::rmdir($rules_dir);
+    try {
+      File::rmdir($baseline);
+      Snapshot::sync($actual, $baseline, placeholder_ignored_content: TRUE);
+    }
+    finally {
+      $this->snapshotCopyIgnoreContent($rules_dir, $baseline);
+      File::rmdir($rules_dir);
+    }
 
     fwrite(STDERR, '[SNAPSHOT] Baseline updated' . PHP_EOL);
   }
@@ -214,11 +217,14 @@ trait SnapshotTrait {
     $rules_dir = File::tmpdir($tmp, '.snapshot-rules-');
     $this->snapshotCopyIgnoreContent($snapshots, $rules_dir);
 
-    File::rmdir($snapshots);
-    Snapshot::diff($baseline, $actual, $snapshots);
-
-    $this->snapshotCopyIgnoreContent($rules_dir, $snapshots);
-    File::rmdir($rules_dir);
+    try {
+      File::rmdir($snapshots);
+      Snapshot::diff($baseline, $actual, $snapshots);
+    }
+    finally {
+      $this->snapshotCopyIgnoreContent($rules_dir, $snapshots);
+      File::rmdir($rules_dir);
+    }
 
     fwrite(STDERR, '[SNAPSHOT] Diffs updated' . PHP_EOL);
   }

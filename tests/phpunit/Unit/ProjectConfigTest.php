@@ -166,7 +166,7 @@ final class ProjectConfigTest extends UnitTestCase {
 
     $this->assertDoesNotMatchRegularExpression('/curl[^\n]*\|\s*(ba)?sh/', $content);
 
-    $verify = strpos($content, 'gh attestation verify .artifacts/tmp/install.sh --repo AlexSkrypnyk/scaffold');
+    $verify = strpos($content, 'gh attestation verify .artifacts/tmp/install.sh --repo AlexSkrypnyk/scaffold --signer-workflow AlexSkrypnyk/scaffold/.github/workflows/scaffold-release-installer.yml');
     $run = strpos($content, 'bash .artifacts/tmp/install.sh github --no-github-labels-prune');
 
     $this->assertIsInt($verify);

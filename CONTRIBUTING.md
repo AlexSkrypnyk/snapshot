@@ -79,7 +79,7 @@ To apply the Scaffold repository settings, labels, security settings and ruleset
 2. Verify that the template's release workflow built the installer. If the command fails, stop and don't run the installer:
 
    ```bash
-   gh attestation verify .artifacts/tmp/install.sh --repo AlexSkrypnyk/scaffold
+   gh attestation verify .artifacts/tmp/install.sh --repo AlexSkrypnyk/scaffold --signer-workflow AlexSkrypnyk/scaffold/.github/workflows/scaffold-release-installer.yml
    ```
 
 3. Run the installer:
@@ -90,6 +90,6 @@ To apply the Scaffold repository settings, labels, security settings and ruleset
 
 The `--no-github-labels-prune` flag keeps the labels outside the Scaffold list, such as the `A1`-`A8` labels. Without the flag, the command deletes those labels from the repository and from every issue and pull request.
 
-The commands need [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. The [GitHub repository setup](https://getscaffold.dev/github) page lists the permissions the token needs.
+The commands need [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. Only the installer uses that token, so sign in with `gh auth login` or set `GH_TOKEN` for the verification in step 2. The [GitHub repository setup](https://getscaffold.dev/github) page lists the permissions the token needs.
 
 After the repository is configured, follow [Harden your project](https://getscaffold.dev/harden) for the security steps that only the project's owner can take, such as earning the OpenSSF Best Practices badge.

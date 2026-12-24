@@ -384,7 +384,7 @@ When you are asked to configure the project's GitHub repository (settings, label
 2. Verify that the template's release workflow built the installer. If the command fails, stop and don't run the installer:
 
    ```bash
-   gh attestation verify .artifacts/tmp/install.sh --repo AlexSkrypnyk/scaffold
+   gh attestation verify .artifacts/tmp/install.sh --repo AlexSkrypnyk/scaffold --signer-workflow AlexSkrypnyk/scaffold/.github/workflows/scaffold-release-installer.yml
    ```
 
 3. Run the installer:
