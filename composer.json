@@ -33,7 +33,7 @@
         "phpunit/phpunit": "^12.5.50",
         "rector/rector": "^2.9.7",
         "symfony/process": "^7.4.27",
-        "symfony/yaml": "^7.4.25"
+        "symfony/yaml": "^7.4.27"
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
