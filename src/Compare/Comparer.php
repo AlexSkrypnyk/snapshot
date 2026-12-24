@@ -278,6 +278,12 @@ class Comparer implements ComparerInterface {
       foreach ($content_diffs as $file => $diff) {
         $render .= sprintf("  %s\n", $file);
 
+        if ($diff instanceof Diff && $diff->hasDifferentTypes()) {
+          $link_side = $diff->getLeft()->isLink() ? self::SIDE_LEFT : self::SIDE_RIGHT;
+          $file_side = $link_side === self::SIDE_LEFT ? self::SIDE_RIGHT : self::SIDE_LEFT;
+          $render .= sprintf("  The file is a symlink in [%s] and a regular file in [%s].\n", $link_side, $file_side);
+        }
+
         if ($options['show_diff'] && $content_diffs_render_count > 0 && $diff instanceof Diff) {
           if ($diff->hasDifferentLineEndings()) {
             $render .= "  The files use different line endings.\n";

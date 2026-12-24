@@ -105,7 +105,8 @@ class Snapshot {
    *
    * A new file is copied as is, unless self::patch() would read the copy as a
    * diff or as a deletion marker. Such a file is written as a diff that adds
-   * every line.
+   * every line. A file that is a symlink on either side is stored the same way,
+   * because a text diff cannot describe a symlink.
    *
    * @param string $baseline
    *   Baseline directory path.
@@ -146,10 +147,30 @@ class Snapshot {
       $markers[] = $marker;
     }
 
-    // Files in actual but not in baseline - copy to output. The './' prefix
-    // makes File::copy() always read the list as paths.
+    // An output directory can hold an earlier diff. File::copy() keeps an
+    // existing file when it copies a symlink, and both File::copy() and
+    // File::dump() write through an existing symlink.
+    foreach ([...$markers, ...array_keys($absent_left), ...array_keys($content_diffs)] as $file) {
+      $output_path = $output . DIRECTORY_SEPARATOR . $file;
+      if (is_link($output_path) || is_file($output_path)) {
+        File::remove($output_path);
+      }
+    }
+
+    // Files in actual but not in baseline, and files that are a symlink on
+    // either side.
+    $whole_files = array_keys($absent_left);
+    foreach ($content_diffs as $file => $diff) {
+      if ($diff instanceof Diff && ($diff->getLeft()->isLink() || $diff->getRight()->isLink())) {
+        $whole_files[] = $file;
+        unset($content_diffs[$file]);
+      }
+    }
+
+    // Copy to output. The './' prefix makes File::copy() always read the list
+    // as paths.
     $added_paths = [];
-    foreach (array_keys($absent_left) as $file) {
+    foreach ($whole_files as $file) {
       $path = $actual . DIRECTORY_SEPARATOR . $file;
 
       if (is_link($path) || (!str_starts_with(basename((string) $file), self::DELETION_MARKER) && !Patcher::isPatchFile($path))) {
@@ -232,13 +253,23 @@ class Snapshot {
       $relative_path = $file->getPathnameFromBasepath();
 
       $starts_with_hunk = Patcher::startsWithHunk($file->getPathname());
-      $is_in_baseline = is_file($baseline . DIRECTORY_SEPARATOR . $relative_path);
+      $baseline_path = $baseline . DIRECTORY_SEPARATOR . $relative_path;
+      $is_in_baseline = is_file($baseline_path) && !is_link($baseline_path);
 
       if (str_starts_with($basename, self::DELETION_MARKER) && !$file->isLink() && !$starts_with_hunk) {
         $target = $destination . DIRECTORY_SEPARATOR . $file->getPathFromBasepath() . DIRECTORY_SEPARATOR . substr($basename, strlen(self::DELETION_MARKER));
         File::remove($target);
+        continue;
       }
-      elseif ($is_in_baseline && Patcher::isPatchFile($file->getPathname())) {
+
+      // File::copy() keeps an existing file when it copies a symlink, and
+      // writes through an existing symlink when it copies a file.
+      $destination_path = $destination . DIRECTORY_SEPARATOR . $relative_path;
+      if (is_link($destination_path) || ($file->isLink() && is_file($destination_path))) {
+        File::remove($destination_path);
+      }
+
+      if ($is_in_baseline && Patcher::isPatchFile($file->getPathname())) {
         $patcher->addPatchFile($file);
       }
       elseif ($starts_with_hunk) {

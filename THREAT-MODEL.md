@@ -38,6 +38,7 @@ Tests, benchmarks and the GitHub workflows don't ship in the Composer package.
   - I1 The path of a patched file comes from the location of the diff file. The text of a diff sets no path. This includes a diff that creates a file. Enforced: `src/Snapshot.php` `patch`.
   - I2 A hunk is applied only when its source lines match the source file, apart from line endings. Enforced: `src/Patch/Patcher.php` `applyHunk`.
   - I3 A content processor doesn't write through a symlink. Enforced: `src/Snapshot.php` `patch`.
+  - I9 `diff()` and `patch()` replace a symlink at a path they write, and don't write to its target. A symlinked parent directory is still followed. Enforced: `src/Snapshot.php` `diff` and `patch`, `src/Patch/Patcher.php` `updateDestinations`.
   - I4 A `!` rule can't include the root `.ignorecontent` file or the root `.git/` directory. Enforced: `src/Index/Index.php` `scan`.
 - sinks: file writes, file deletion, symlink creation
 
