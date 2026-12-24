@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlexSkrypnyk\Snapshot\Patch;
 
 use AlexSkrypnyk\File\File;
+use AlexSkrypnyk\Snapshot\Compare\Diff;
 use AlexSkrypnyk\Snapshot\Exception\PatchException;
 use AlexSkrypnyk\Snapshot\Index\IndexedFileInterface;
 
@@ -15,6 +16,16 @@ use AlexSkrypnyk\Snapshot\Index\IndexedFileInterface;
  * removals or renames.
  */
 class Patcher implements PatcherInterface {
+
+  /**
+   * Diff that creates an empty file.
+   */
+  public const EMPTY_FILE_DIFF = "@@ -0,0 +0,0 @@\n";
+
+  /**
+   * Regular expression matching a hunk header.
+   */
+  protected const HUNK_HEADER_REGEX = '/@@ -(\\d+)(,(\\d+))?\\s+\\+(\\d+)(,(\\d+))?\\s+@@($)/A';
 
   /**
    * Array of diff lines, keyed by the source file path.
@@ -54,6 +65,25 @@ class Patcher implements PatcherInterface {
   }
 
   /**
+   * Checks if a file starts with a hunk header.
+   *
+   * @param string $filepath
+   *   The file path.
+   *
+   * @return bool
+   *   TRUE if the first line of the file is a hunk header, FALSE otherwise.
+   */
+  public static function startsWithHunk(string $filepath): bool {
+    if (!static::isPatchFile($filepath)) {
+      return FALSE;
+    }
+
+    $line = explode("\n", File::read($filepath), 2)[0];
+
+    return preg_match(static::HUNK_HEADER_REGEX, static::stripCarriageReturn($line)) === 1;
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function addPatchFile(IndexedFileInterface $file): static {
@@ -68,7 +98,15 @@ class Patcher implements PatcherInterface {
    * {@inheritdoc}
    */
   public function addDiff(string|array $diff, string $pathname): static {
-    $this->diffs[$pathname] = is_array($diff) ? $diff : static::splitLines($diff);
+    $lines = is_array($diff) ? $diff : static::splitLines($diff);
+
+    // A hunk header is always written with a line feed, so a carriage return
+    // here means that the line endings of the whole diff were converted.
+    if (str_ends_with($lines[0] ?? '', "\r")) {
+      $lines = array_map(static::stripCarriageReturn(...), $lines);
+    }
+
+    $this->diffs[$pathname] = $lines;
 
     return $this;
   }
@@ -109,7 +147,7 @@ class Patcher implements PatcherInterface {
   protected function findHunk(array &$lines): ?array {
     $line = current($lines);
 
-    if (!preg_match('/@@ -(\\d+)(,(\\d+))?\\s+\\+(\\d+)(,(\\d+))?\\s+@@($)/A', (string) $line, $m)) {
+    if (!preg_match(static::HUNK_HEADER_REGEX, (string) $line, $m)) {
       return NULL;
     }
 
@@ -151,23 +189,37 @@ class Patcher implements PatcherInterface {
     $dst_idx = $info['dst_idx'];
     $dst_size = $info['dst_size'];
 
-    $src_idx--;
-    $dst_idx--;
+    // A hunk that creates a file can start at line 0.
+    $src_idx = max(0, $src_idx - 1);
+    $dst_idx = max(0, $dst_idx - 1);
 
-    $this->srcLines[$src] ??= static::splitLines(File::read($src));
-    // Use source lines as destination lines if the destination file does not
-    // exist.
+    // A hunk without source lines can create a file, so the source file is
+    // optional.
+    $this->srcLines[$src] ??= static::splitLines($src_size === 0 && !File::exists($src) ? '' : File::read($src));
+    // The result is built from the source lines only. An existing destination
+    // file is overwritten.
     $this->dstLines[$dst] ??= $this->srcLines[$src];
 
     $src_hunk = [];
     $dst_hunk = [];
     $src_remaining = $src_size;
     $dst_remaining = $dst_size;
+    $operation = '';
+    $src_unterminated = FALSE;
+    $dst_unterminated = FALSE;
 
     while (($line = current($lines)) !== FALSE) {
-      if ($line === '\\ No newline at end of file') {
+      // The marker follows the line it describes, so it can come after the
+      // last line of the hunk.
+      if ($line === Diff::NO_NEWLINE_MARKER) {
+        $src_unterminated = $src_unterminated || $operation !== '+';
+        $dst_unterminated = $dst_unterminated || $operation !== '-';
         next($lines);
         continue;
+      }
+
+      if ($src_remaining === 0 && $dst_remaining === 0) {
+        break;
       }
 
       $operation = $line[0] ?? '';
@@ -180,6 +232,7 @@ class Patcher implements PatcherInterface {
           }
           $src_hunk[] = $content;
           $src_remaining--;
+          $src_unterminated = FALSE;
           break;
 
         case '+':
@@ -188,6 +241,7 @@ class Patcher implements PatcherInterface {
           }
           $dst_hunk[] = $content;
           $dst_remaining--;
+          $dst_unterminated = FALSE;
           break;
 
         default:
@@ -195,14 +249,12 @@ class Patcher implements PatcherInterface {
           $dst_hunk[] = $content;
           $src_remaining--;
           $dst_remaining--;
+          $src_unterminated = FALSE;
+          $dst_unterminated = FALSE;
           break;
       }
 
       next($lines);
-
-      if ($src_remaining === 0 && $dst_remaining === 0) {
-        break;
-      }
     }
 
     if ($src_remaining !== 0 || $dst_remaining !== 0) {
@@ -211,10 +263,64 @@ class Patcher implements PatcherInterface {
 
     $src_hunk_slice = array_slice($this->srcLines[$src], $src_idx, count($src_hunk));
     if ($src_hunk_slice !== $src_hunk) {
-      throw new PatchException('Source file verification failed', $src, key($lines));
+      if (array_map(static::stripCarriageReturn(...), $src_hunk_slice) !== array_map(static::stripCarriageReturn(...), $src_hunk)) {
+        throw new PatchException('Source file verification failed', $src, key($lines));
+      }
+
+      // The source and the diff differ only in line endings, so one of them
+      // was converted. The result keeps the line endings of the source.
+      $dst_hunk = static::convertLineEndings($dst_hunk, $src_hunk_slice, $dst_unterminated);
     }
 
     array_splice($this->dstLines[$dst], $dst_idx, count($src_hunk), $dst_hunk);
+
+    // Lines are joined with a line feed, so an empty last line stands for the
+    // final newline. Without a marker, the final newline of the source is kept.
+    $has_final_newline = end($this->srcLines[$src]) === '';
+    if ($dst_unterminated && $has_final_newline) {
+      array_pop($this->dstLines[$dst]);
+    }
+    elseif ($src_unterminated && !$dst_unterminated && !$has_final_newline) {
+      $this->dstLines[$dst][] = '';
+    }
+  }
+
+  /**
+   * Converts lines to the line endings of other lines.
+   *
+   * @param array<int, string> $lines
+   *   The lines to convert.
+   * @param array<int, string> $reference
+   *   The lines to take the line endings from.
+   * @param bool $is_unterminated
+   *   Whether the last line to convert has no line ending.
+   *
+   * @return array<int, string>
+   *   The converted lines.
+   */
+  protected static function convertLineEndings(array $lines, array $reference, bool $is_unterminated): array {
+    $ending = array_filter($reference, static fn(string $line): bool => str_ends_with($line, "\r")) === [] ? '' : "\r";
+    $last = $is_unterminated ? array_pop($lines) : NULL;
+    $lines = array_map(static fn(string $line): string => static::stripCarriageReturn($line) . $ending, $lines);
+
+    if ($last !== NULL) {
+      $lines[] = $last;
+    }
+
+    return $lines;
+  }
+
+  /**
+   * Removes 1 carriage return from the end of a line.
+   *
+   * @param string $line
+   *   The line.
+   *
+   * @return string
+   *   The line without the carriage return.
+   */
+  protected static function stripCarriageReturn(string $line): string {
+    return str_ends_with($line, "\r") ? substr($line, 0, -1) : $line;
   }
 
   /**
@@ -236,6 +342,8 @@ class Patcher implements PatcherInterface {
   /**
    * Splits a string into lines.
    *
+   * Lines end with a line feed only, so a carriage return stays in its line.
+   *
    * @param string $content
    *   The content to split.
    *
@@ -243,8 +351,7 @@ class Patcher implements PatcherInterface {
    *   Array of lines.
    */
   protected static function splitLines(string $content): array {
-    $normalized = str_replace(["\r\n", "\r"], "\n", $content);
-    return explode("\n", $normalized);
+    return explode("\n", $content);
   }
 
 }

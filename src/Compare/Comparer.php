@@ -279,6 +279,10 @@ class Comparer implements ComparerInterface {
         $render .= sprintf("  %s\n", $file);
 
         if ($options['show_diff'] && $content_diffs_render_count > 0 && $diff instanceof Diff) {
+          if ($diff->hasDifferentLineEndings()) {
+            $render .= "  The files use different line endings.\n";
+          }
+
           $render .= "--- DIFF START ---\n";
           $render .= $diff->render();
           $render .= "--- DIFF END ---\n";

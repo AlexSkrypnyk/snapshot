@@ -7,7 +7,9 @@ namespace AlexSkrypnyk\Snapshot;
 use AlexSkrypnyk\File\File;
 use AlexSkrypnyk\Snapshot\Compare\Comparer;
 use AlexSkrypnyk\Snapshot\Compare\Diff;
+use AlexSkrypnyk\Snapshot\Exception\SnapshotException;
 use AlexSkrypnyk\Snapshot\Index\Index;
+use AlexSkrypnyk\Snapshot\Index\IndexedFile;
 use AlexSkrypnyk\Snapshot\Index\IndexedFileInterface;
 use AlexSkrypnyk\Snapshot\Patch\Patcher;
 use AlexSkrypnyk\Snapshot\Rules\RulesInterface;
@@ -50,7 +52,8 @@ class Snapshot {
    * Prefix marking a deleted file inside a diff directory.
    *
    * A diff directory records the deletion of a baseline file with an empty
-   * marker file that carries this prefix before the deleted file's name.
+   * marker file that carries this prefix before the deleted file's name. A
+   * file with this prefix that starts with a hunk header is a diff.
    */
   public const DELETION_MARKER = '-';
 
@@ -100,6 +103,10 @@ class Snapshot {
   /**
    * Create diff files between baseline and actual directories.
    *
+   * A new file is copied as is, unless self::patch() would read the copy as a
+   * diff or as a deletion marker. Such a file is written as a diff that adds
+   * every line.
+   *
    * @param string $baseline
    *   Baseline directory path.
    * @param string $actual
@@ -111,6 +118,9 @@ class Snapshot {
    * @param callable|null $file_filter
    *   Optional callback receiving each candidate file as an IndexedFile;
    *   returning FALSE excludes the file from both indexes.
+   *
+   * @throws \AlexSkrypnyk\Snapshot\Exception\SnapshotException
+   *   If a deletion marker and a changed or new file need the same path.
    */
   public static function diff(string $baseline, string $actual, string $output, ?RulesInterface $rules = NULL, ?callable $file_filter = NULL): void {
     File::mkdir($output);
@@ -125,16 +135,38 @@ class Snapshot {
       return;
     }
 
+    $markers = [];
+    foreach (array_keys($absent_right) as $file) {
+      $marker = self::deletionMarkerPath((string) $file);
+
+      if (isset($absent_left[$marker]) || isset($content_diffs[$marker])) {
+        throw new SnapshotException(sprintf('Cannot store the deletion of "%s", because its deletion marker has the same path as the file "%s".', $file, $marker));
+      }
+
+      $markers[] = $marker;
+    }
+
     // Files in actual but not in baseline - copy to output. The './' prefix
     // makes File::copy() always read the list as paths.
-    $added_paths = array_map(static fn(int|string $path): string => './' . $path, array_keys($absent_left));
+    $added_paths = [];
+    foreach (array_keys($absent_left) as $file) {
+      $path = $actual . DIRECTORY_SEPARATOR . $file;
+
+      if (is_link($path) || (!str_starts_with(basename((string) $file), self::DELETION_MARKER) && !Patcher::isPatchFile($path))) {
+        $added_paths[] = './' . $file;
+        continue;
+      }
+
+      // Read the file again, because an ignore-content rule replaces the
+      // content in the index.
+      $rendered = (string) (new Diff())->setRight(new IndexedFile($path, $actual))->render();
+      File::dump($output . DIRECTORY_SEPARATOR . $file, $rendered === '' ? Patcher::EMPTY_FILE_DIFF : $rendered);
+    }
     File::copy(File::realpath($actual), $output, filter: $added_paths, symlink_mode: File::SYMLINK_MODE_RELATIVE);
 
     // Files in baseline but not in actual - create deletion marker.
-    foreach (array_keys($absent_right) as $file) {
-      $destination = $output . DIRECTORY_SEPARATOR . dirname((string) $file);
-      File::mkdir($destination);
-      File::dump($destination . DIRECTORY_SEPARATOR . self::DELETION_MARKER . basename((string) $file), '');
+    foreach ($markers as $marker) {
+      File::dump($output . DIRECTORY_SEPARATOR . $marker, '');
     }
 
     foreach ($content_diffs as $file => $diff) {
@@ -145,6 +177,21 @@ class Snapshot {
         }
       }
     }
+  }
+
+  /**
+   * Builds the path of the deletion marker for a file.
+   *
+   * @param string $path
+   *   The path of the deleted file, relative to the baseline directory.
+   *
+   * @return string
+   *   The path of the marker, relative to the diff directory.
+   */
+  protected static function deletionMarkerPath(string $path): string {
+    $directory = dirname($path);
+
+    return ($directory === '.' ? '' : $directory . '/') . self::DELETION_MARKER . basename($path);
   }
 
   /**
@@ -184,17 +231,25 @@ class Snapshot {
       $basename = $file->getBasename();
       $relative_path = $file->getPathnameFromBasepath();
 
-      if (str_starts_with($basename, self::DELETION_MARKER)) {
+      $starts_with_hunk = Patcher::startsWithHunk($file->getPathname());
+      $is_in_baseline = is_file($baseline . DIRECTORY_SEPARATOR . $relative_path);
+
+      if (str_starts_with($basename, self::DELETION_MARKER) && !$file->isLink() && !$starts_with_hunk) {
         $target = $destination . DIRECTORY_SEPARATOR . $file->getPathFromBasepath() . DIRECTORY_SEPARATOR . substr($basename, strlen(self::DELETION_MARKER));
         File::remove($target);
       }
-      elseif (!Patcher::isPatchFile($file->getPathname())) {
+      elseif ($is_in_baseline && Patcher::isPatchFile($file->getPathname())) {
+        $patcher->addPatchFile($file);
+      }
+      elseif ($starts_with_hunk) {
+        // Read the file again, because an ignore-content rule replaces the
+        // content in the index.
+        $patcher->addDiff(File::read($file->getPathname()), $relative_path);
+      }
+      else {
         // New file - copy to destination. The './' prefix makes File::copy()
         // always read the list as paths.
         $new_paths[] = './' . $relative_path;
-      }
-      else {
-        $patcher->addPatchFile($file);
       }
     }
     File::copy(File::realpath($diffs), $destination, filter: $new_paths, symlink_mode: File::SYMLINK_MODE_RELATIVE);

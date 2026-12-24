@@ -8,6 +8,7 @@ use AlexSkrypnyk\File\Exception\FileException;
 use AlexSkrypnyk\File\File;
 use AlexSkrypnyk\Snapshot\Compare\Comparer;
 use AlexSkrypnyk\Snapshot\Compare\Diff;
+use AlexSkrypnyk\Snapshot\Exception\SnapshotException;
 use AlexSkrypnyk\Snapshot\Index\IndexedFile;
 use AlexSkrypnyk\Snapshot\Patch\Patcher;
 use AlexSkrypnyk\Snapshot\Rules\Rules;
@@ -686,6 +687,182 @@ final class SnapshotTest extends UnitTestCase {
     $this->assertFileExists($dst . DIRECTORY_SEPARATOR . 'keep.txt');
     $this->assertFileDoesNotExist($dst . DIRECTORY_SEPARATOR . 'skip.txt');
     $this->assertFileDoesNotExist($dst . DIRECTORY_SEPARATOR . 'excluded.txt');
+  }
+
+  #[DataProvider('dataProviderDiffPatchContent')]
+  public function testDiffPatchContent(string $baseline_content, string $actual_content): void {
+    $this->assertDiffPatchRoundTrip(['file.txt' => $baseline_content], ['file.txt' => $actual_content]);
+  }
+
+  public static function dataProviderDiffPatchContent(): \Iterator {
+    $contents = [
+      'empty' => '',
+      'newline only' => "\n",
+      'LF' => "a\nb\n",
+      'LF, no final newline' => "a\nb",
+      'LF, changed' => "a\nc\n",
+      'LF, changed, no final newline' => "a\nc",
+      'LF, shorter' => "a\n",
+      'LF, shorter, no final newline' => 'a',
+      'LF, blank last line' => "a\nb\n\n",
+      'CRLF' => "a\r\nb\r\n",
+      'CRLF, no final newline' => "a\r\nb",
+      'CRLF, changed' => "a\r\nc\r\n",
+      'mixed' => "a\r\nb\nc\r\n",
+      'CR' => "a\rb\r",
+      'long' => implode("\n", range(1, 40)) . "\n",
+      'long, changed twice, no final newline' => implode("\n", array_replace(range(1, 40), [2 => 'x', 39 => 'y'])),
+      'ignored content marker' => 'content_ignored',
+      'ignored content marker, same length' => 'content_IGNORED',
+      'marker text' => "\\ No newline at end of file\n",
+      'hunk text' => "@@ -1 +1 @@\n-a\n+b\n",
+    ];
+
+    foreach ($contents as $baseline_name => $baseline_content) {
+      foreach ($contents as $actual_name => $actual_content) {
+        if ($baseline_name !== $actual_name) {
+          yield $baseline_name . ' to ' . $actual_name => [$baseline_content, $actual_content];
+        }
+      }
+    }
+  }
+
+  #[DataProvider('dataProviderDiffPatchFiles')]
+  public function testDiffPatchFiles(array $baseline_files, array $actual_files): void {
+    $this->assertDiffPatchRoundTrip($baseline_files, $actual_files);
+  }
+
+  public static function dataProviderDiffPatchFiles(): \Iterator {
+    $same = ['a.txt' => "a\n"];
+
+    foreach (['new.txt', '-new.txt', '--new.txt', 'dir/new.txt', 'dir/-new.txt', '-dir/new.txt'] as $path) {
+      yield $path . ', empty' => [$same, $same + [$path => '']];
+      yield $path . ', plain' => [$same, $same + [$path => 'n']];
+      yield $path . ', final newline' => [$same, $same + [$path => "n\n"]];
+      yield $path . ', with @@' => [$same, $same + [$path => 'x @@ y']];
+      yield $path . ', diff' => [$same, $same + [$path => "@@ -1 +1 @@\n-a\n+b\n"]];
+      yield $path . ', empty file diff' => [$same, $same + [$path => Patcher::EMPTY_FILE_DIFF]];
+      yield $path . ', CRLF with @@' => [$same, $same + [$path => "x\r\n@@\r\n"]];
+      yield $path . ', changed' => [$same + [$path => "a\n"], $same + [$path => "b\n"]];
+      yield $path . ', deleted' => [$same + [$path => "a\n"], $same];
+    }
+
+    yield 'deleted next to an unchanged file with the prefix' => [['x' => 'a', '-x' => 'b'], ['-x' => 'b']];
+  }
+
+  #[DataProvider('dataProviderDiffMarkerCollision')]
+  public function testDiffMarkerCollision(array $baseline_files, array $actual_files): void {
+    $this->createFiles(self::$sut . '/baseline', $baseline_files);
+    $this->createFiles(self::$sut . '/actual', $actual_files);
+
+    try {
+      Snapshot::diff(self::$sut . '/baseline', self::$sut . '/actual', self::$sut . '/diffs');
+      $this->fail('Expected an exception.');
+    }
+    catch (SnapshotException $snapshot_exception) {
+      $this->assertStringContainsString('Cannot store the deletion of "dir/x"', $snapshot_exception->getMessage());
+      $this->assertStringContainsString('"dir/-x"', $snapshot_exception->getMessage());
+    }
+
+    $this->assertSame([], glob(self::$sut . '/diffs/*'), 'Nothing is written.');
+  }
+
+  public static function dataProviderDiffMarkerCollision(): \Iterator {
+    yield 'new file' => [['dir/x' => 'a'], ['dir/-x' => 'a', 'new.txt' => 'n']];
+    yield 'changed file' => [['dir/x' => 'a', 'dir/-x' => 'a'], ['dir/-x' => 'b', 'new.txt' => 'n']];
+  }
+
+  public function testDiffPatchNewSymlinkWithDeletionPrefix(): void {
+    if (!function_exists('symlink')) {
+      $this->markTestSkipped('Symlinks are not supported on this system.');
+    }
+
+    $this->createFiles(self::$sut . '/baseline', ['a.txt' => "a\n"]);
+    $this->createFiles(self::$sut . '/actual', ['a.txt' => "a\n"]);
+    $this->createRelativeSymlink(self::$sut . '/actual/-link.txt', 'a.txt');
+
+    Snapshot::diff(self::$sut . '/baseline', self::$sut . '/actual', self::$sut . '/diffs');
+    Snapshot::patch(self::$sut . '/baseline', self::$sut . '/diffs', self::$sut . '/patched');
+
+    $this->assertTrue(is_link(self::$sut . '/patched/-link.txt'));
+    $this->assertDirectoriesIdentical(self::$sut . '/actual', self::$sut . '/patched');
+  }
+
+  public function testDiffPatchNewFileWithIgnoredContent(): void {
+    $this->createFiles(self::$sut . '/baseline', ['a.txt' => "a\n"]);
+    $this->createFiles(self::$sut . '/actual', ['a.txt' => "a\n", 'new.lock' => 'x @@ y']);
+    $rules = Rules::create()->ignoreContent('new.lock');
+
+    Snapshot::diff(self::$sut . '/baseline', self::$sut . '/actual', self::$sut . '/diffs', $rules);
+    Snapshot::patch(self::$sut . '/baseline', self::$sut . '/diffs', self::$sut . '/patched', $rules);
+
+    $this->assertSame('x @@ y', file_get_contents(self::$sut . '/patched/new.lock'));
+  }
+
+  /**
+   * Test files in a diff directory that Snapshot::diff() does not write.
+   */
+  #[DataProvider('dataProviderPatchHandWrittenDiffs')]
+  public function testPatchHandWrittenDiffs(array $diffs, array $expected): void {
+    $this->createFiles(self::$sut . '/baseline', ['a.txt' => "a\n"]);
+    $this->createFiles(self::$sut . '/diffs', $diffs);
+    $this->createFiles(self::$sut . '/expected', $expected);
+    File::mkdir(self::$sut . '/expected');
+
+    Snapshot::patch(self::$sut . '/baseline', self::$sut . '/diffs', self::$sut . '/patched');
+
+    $this->assertDirectoriesIdentical(self::$sut . '/expected', self::$sut . '/patched');
+  }
+
+  public static function dataProviderPatchHandWrittenDiffs(): \Iterator {
+    yield 'new file with @@ and no hunk' => [['new.txt' => 'x @@ y'], ['a.txt' => "a\n", 'new.txt' => 'x @@ y']];
+    yield 'deletion marker with content' => [['-a.txt' => "deleted\n"], []];
+    yield 'deletion marker with @@' => [['-a.txt' => 'x @@ y'], []];
+  }
+
+  public function testCompareRenderDifferentLineEndings(): void {
+    $this->createFiles(self::$sut . '/baseline', ['a.txt' => "a\nb\n", 'b.txt' => "a\n"]);
+    $this->createFiles(self::$sut . '/actual', ['a.txt' => "a\r\nb\r\n", 'b.txt' => "b\n"]);
+
+    $rendered = (string) Snapshot::compare(self::$sut . '/baseline', self::$sut . '/actual')->render();
+
+    $this->assertStringContainsString("  a.txt\n  The files use different line endings.\n--- DIFF START ---\n@@ -1,2 +1,2 @@\n-a\n", $rendered);
+    $this->assertStringContainsString("  b.txt\n--- DIFF START ---\n", $rendered);
+  }
+
+  /**
+   * Asserts that patching a baseline with its diff recreates the actual files.
+   *
+   * @param array<string, string> $baseline_files
+   *   Content of the baseline files, keyed by path.
+   * @param array<string, string> $actual_files
+   *   Content of the actual files, keyed by path.
+   */
+  protected function assertDiffPatchRoundTrip(array $baseline_files, array $actual_files): void {
+    $this->createFiles(self::$sut . '/baseline', $baseline_files);
+    $this->createFiles(self::$sut . '/actual', $actual_files);
+
+    Snapshot::diff(self::$sut . '/baseline', self::$sut . '/actual', self::$sut . '/diffs');
+    Snapshot::patch(self::$sut . '/baseline', self::$sut . '/diffs', self::$sut . '/patched');
+
+    $patched_files = Snapshot::scan(self::$sut . '/patched')->getFiles(static fn(IndexedFile $file): string => $file->getContent());
+    ksort($actual_files);
+
+    $this->assertSame($actual_files, $patched_files);
+  }
+
+  /**
+   * Creates files in a directory.
+   *
+   * @param string $directory
+   *   The directory.
+   * @param array<string, string> $files
+   *   Content of the files, keyed by path.
+   */
+  protected function createFiles(string $directory, array $files): void {
+    foreach ($files as $path => $content) {
+      File::dump($directory . '/' . $path, $content);
+    }
   }
 
 }

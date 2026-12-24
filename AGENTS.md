@@ -216,6 +216,7 @@ scenario_name/
 Controls which files are compared. Supports patterns:
 - `*.log` - Skip files matching glob pattern
 - `dir/` - Skip entire directory
+- `dir/*` - Skip files directly in the directory; in any pattern that contains `/*`, each `*` matches within 1 directory level
 - `!important.txt` - Include file (override skip)
 - `^content.txt` - Ignore content differences (compare existence only)
 - `!^content.txt` - Compare content (override ignored content)

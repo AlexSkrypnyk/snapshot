@@ -43,6 +43,11 @@ class IndexedFile extends \SplFileInfo implements IndexedFileInterface {
   protected bool $contentLoaded = FALSE;
 
   /**
+   * Whether content is ignored in comparison.
+   */
+  protected bool $ignoreContent = FALSE;
+
+  /**
    * File size threshold for read-once optimization (1 MB).
    *
    * Files smaller than this are read entirely into memory and hashed from the
@@ -129,21 +134,25 @@ class IndexedFile extends \SplFileInfo implements IndexedFileInterface {
    * {@inheritdoc}
    */
   public function isIgnoreContent(): bool {
-    // Content that has not been loaded cannot be the ignore marker.
-    return $this->contentLoaded && $this->content === static::CONTENT_IGNORED_MARKER;
+    return $this->ignoreContent;
   }
 
   /**
    * {@inheritdoc}
    */
   public function setIgnoreContent(bool $ignore = TRUE): static {
-    return $this->setContent($ignore ? static::CONTENT_IGNORED_MARKER : NULL);
+    $this->setContent($ignore ? static::CONTENT_IGNORED_MARKER : NULL);
+    $this->ignoreContent = $ignore;
+
+    return $this;
   }
 
   /**
    * {@inheritdoc}
    */
   public function setContent(?string $content): static {
+    $this->ignoreContent = FALSE;
+
     if ($content !== NULL) {
       $this->content = $content;
       $this->hash = $this->hash($this->content);

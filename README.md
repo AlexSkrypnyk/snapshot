@@ -96,9 +96,11 @@ A snapshot directory contains **diff files** in the unified diff format. Each di
 A snapshot directory can also contain the following files:
 
 - **New files** - The full content of a file that isn't in the baseline
-- **Deletion markers** - Files whose names start with `-`. For example, `-README.md` means that `README.md` shouldn't exist in this scenario.
+- **Deletion markers** - Empty files whose names start with `-`. For example, `-README.md` means that `README.md` shouldn't exist in this scenario.
 
-In a snapshot directory, every file that contains `@@` is read as a diff. If your output has a new file that contains `@@` or whose name starts with `-`, a snapshot can't store it. Add the file to the baseline, or [skip](#ignore-rules) it.
+Snapshot stores a new file as a diff that adds every line when the file contains `@@` or its name starts with `-`. A file whose name starts with `-` is read as a diff when its first line is a hunk header, such as `@@ -1,0 +1 @@`.
+
+`diff()` throws a `SnapshotException` when a deletion marker needs the path of a new or changed file. For example, a snapshot can't store both the deletion of `README.md` and a new file named `-README.md`. Add the new file to the baseline, or [skip](#ignore-rules) it.
 
 ## 📦 Installation
 
@@ -271,7 +273,7 @@ build/cache/
 Snapshot matches each kind of rule in a different way:
 
 - **A pattern without a `/`** is matched against the filename, so `*.log` skips every `.log` file at any depth.
-- **A pattern with a `/`** is matched against the path relative to the directory being scanned, so `build/cache/` skips only that directory. Use `/*` only after a literal directory path, at the end of the pattern, as in `cache/*`. A pattern such as `src/*.php` matches no file.
+- **A pattern with a `/`** is matched against the path relative to the directory being scanned, so `build/cache/` skips only that directory. In a pattern that contains `/*`, each `*` matches within 1 directory level, so `src/*.php` skips `src/a.php` and keeps `src/sub/a.php`. In any other pattern, `*` also matches across directories.
 - **A `!` rule** applies when either the filename or the relative path matches. It overrides both kinds of skip rule, so `!important.log` keeps that file when `*.log` skips the others.
 - **A `^` rule** is matched against the relative path only. `^composer.lock` applies to the file at the root, and `^*/composer.lock` applies to the files in subdirectories, at any depth.
 - **A `!^` rule** is also matched against the relative path only. It overrides a `^` rule, so `!^composer.lock` compares that file's content.
@@ -301,6 +303,8 @@ The following table shows the effect of each kind of pattern:
 | `*.log` | Skip every file whose name matches the glob, at any depth |
 | `cache/` | Skip the directory and everything under it |
 | `cache/*` | Skip the files directly in the directory and keep its subdirectories |
+| `src/*.php` | Skip the `.php` files directly in the directory |
+| `*/cache/*` | Skip the files directly in the `cache` directory of each top-level directory |
 | `!cache/keep.txt` | Include this file when another rule skips it |
 | `^composer.lock` | Check that the file exists and accept any content |
 | `^cache/` | Check that the files under the directory exist and accept any content |

@@ -8,6 +8,7 @@ use AlexSkrypnyk\Snapshot\Compare\Diff;
 use AlexSkrypnyk\Snapshot\Index\IndexedFile;
 use AlexSkrypnyk\Snapshot\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 #[CoversClass(Diff::class)]
 final class DiffTest extends UnitTestCase {
@@ -315,6 +316,47 @@ final class DiffTest extends UnitTestCase {
 
     // Should not throw exception from getSize() and compare by hash.
     $this->assertFalse($diff->isSameContent(), 'Symlinks to different directories should not be same');
+  }
+
+  #[DataProvider('dataProviderRenderFinalNewline')]
+  public function testRenderFinalNewline(string $left, string $right, string $expected): void {
+    $this->assertSame($expected, $this->createDiff($left, $right)->render());
+  }
+
+  public static function dataProviderRenderFinalNewline(): \Iterator {
+    yield 'added' => ['a', "a\n", "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+a\n"];
+    yield 'removed' => ["a\n", 'a', "@@ -1 +1 @@\n-a\n+a\n\\ No newline at end of file\n"];
+    yield 'absent on both sides' => ["a\nb", "c\nb", "@@ -1,2 +1,2 @@\n-a\n+c\n b\n\\ No newline at end of file\n"];
+  }
+
+  #[DataProvider('dataProviderHasDifferentLineEndings')]
+  public function testHasDifferentLineEndings(string $left, string $right, bool $expected): void {
+    $this->assertSame($expected, $this->createDiff($left, $right)->hasDifferentLineEndings());
+  }
+
+  public static function dataProviderHasDifferentLineEndings(): \Iterator {
+    yield 'LF' => ["a\n", "b\n", FALSE];
+    yield 'CRLF' => ["a\r\n", "b\r\n", FALSE];
+    yield 'LF and CRLF' => ["a\n", "a\r\n", TRUE];
+    yield 'LF and mixed' => ["a\nb\n", "a\r\nb\n", TRUE];
+    yield 'mixed in a different order' => ["a\nb\r\n", "a\r\nb\n", FALSE];
+    yield 'no line ending on one side' => ['a', "a\r\n", FALSE];
+  }
+
+  public function testHasDifferentLineEndingsWithAbsentSide(): void {
+    $this->assertFalse((new Diff())->hasDifferentLineEndings());
+  }
+
+  /**
+   * Creates a diff of 2 files.
+   */
+  protected function createDiff(string $left, string $right): Diff {
+    file_put_contents(self::$sut . '/left.txt', $left);
+    file_put_contents(self::$sut . '/right.txt', $right);
+
+    return (new Diff())
+      ->setLeft(new IndexedFile(self::$sut . '/left.txt', self::$sut))
+      ->setRight(new IndexedFile(self::$sut . '/right.txt', self::$sut));
   }
 
 }
