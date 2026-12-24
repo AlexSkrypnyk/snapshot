@@ -163,6 +163,14 @@ class Snapshot {
     foreach ($whole_files as $file) {
       $path = $actual . DIRECTORY_SEPARATOR . $file;
 
+      // An output directory can hold an earlier diff. File::copy() keeps an
+      // existing file when it copies a symlink, and writes through an existing
+      // symlink when it copies a file.
+      $output_path = $output . DIRECTORY_SEPARATOR . $file;
+      if (is_link($output_path) || is_file($output_path)) {
+        File::remove($output_path);
+      }
+
       if (is_link($path) || (!str_starts_with(basename((string) $file), self::DELETION_MARKER) && !Patcher::isPatchFile($path))) {
         $added_paths[] = './' . $file;
         continue;

@@ -575,4 +575,24 @@ final class PatcherTest extends UnitTestCase {
     (new Patcher(self::$sut . '/src', self::$sut . '/dst'))->addDiff("@@ -1 +1 @@\n-a\n+b\n", 'file.txt')->patch();
   }
 
+  public function testPatchReplacesDestinationSymlink(): void {
+    if (!function_exists('symlink')) {
+      $this->markTestSkipped('Symlinks are not supported on this system.');
+    }
+
+    foreach (['source', 'destination'] as $directory) {
+      mkdir(self::$sut . '/' . $directory);
+      file_put_contents(self::$sut . '/' . $directory . '/target.txt', "target\n");
+      $this->createRelativeSymlink(self::$sut . '/' . $directory . '/link.txt', 'target.txt');
+    }
+
+    $patcher = new Patcher(self::$sut . '/source', self::$sut . '/destination');
+    $patcher->addDiff("@@ -1,0 +1 @@\n+new\n", 'link.txt');
+    $patcher->patch();
+
+    $this->assertFalse(is_link(self::$sut . '/destination/link.txt'));
+    $this->assertSame("new\n", file_get_contents(self::$sut . '/destination/link.txt'));
+    $this->assertSame("target\n", file_get_contents(self::$sut . '/destination/target.txt'));
+  }
+
 }

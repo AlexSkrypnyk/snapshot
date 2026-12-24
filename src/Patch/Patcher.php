@@ -341,6 +341,11 @@ class Patcher implements PatcherInterface {
     foreach ($this->dstLines as $file => $content) {
       $buffer = implode("\n", $content);
 
+      // File::dump() writes through an existing symlink.
+      if (is_link($file)) {
+        File::remove($file);
+      }
+
       File::dump($file, $buffer);
     }
 
