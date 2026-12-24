@@ -46,7 +46,8 @@ class Syncer implements SyncerInterface {
         continue;
       }
 
-      $paths[] = $file->getPathnameFromBasepath();
+      // The './' prefix makes File::copy() always read the list as paths.
+      $paths[] = './' . $file->getPathnameFromBasepath();
     }
 
     // File::copy() copies a symlink as a link, so a source directory that is

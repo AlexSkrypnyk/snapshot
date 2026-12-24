@@ -125,8 +125,10 @@ class Snapshot {
       return;
     }
 
-    // Files in actual but not in baseline - copy to output.
-    File::copy(File::realpath($actual), $output, filter: array_map(strval(...), array_keys($absent_left)), symlink_mode: File::SYMLINK_MODE_RELATIVE);
+    // Files in actual but not in baseline - copy to output. The './' prefix
+    // makes File::copy() always read the list as paths.
+    $added_paths = array_map(static fn(int|string $path): string => './' . $path, array_keys($absent_left));
+    File::copy(File::realpath($actual), $output, filter: $added_paths, symlink_mode: File::SYMLINK_MODE_RELATIVE);
 
     // Files in baseline but not in actual - create deletion marker.
     foreach (array_keys($absent_right) as $file) {
@@ -187,8 +189,9 @@ class Snapshot {
         File::remove($target);
       }
       elseif (!Patcher::isPatchFile($file->getPathname())) {
-        // New file - copy to destination.
-        $new_paths[] = $relative_path;
+        // New file - copy to destination. The './' prefix makes File::copy()
+        // always read the list as paths.
+        $new_paths[] = './' . $relative_path;
       }
       else {
         $patcher->addPatchFile($file);

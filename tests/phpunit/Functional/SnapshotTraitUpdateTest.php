@@ -8,6 +8,7 @@ use AlexSkrypnyk\File\File;
 use AlexSkrypnyk\Snapshot\Snapshot;
 use AlexSkrypnyk\Snapshot\Testing\SnapshotTrait;
 use PHPUnit\Framework\Attributes\CoversTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 #[CoversTrait(SnapshotTrait::class)]
 final class SnapshotTraitUpdateTest extends FunctionalTestCase {
@@ -130,6 +131,60 @@ final class SnapshotTraitUpdateTest extends FunctionalTestCase {
     );
 
     $this->assertProcessSuccessful();
+  }
+
+  /**
+   * Test that an update restores only the rules file of the updated snapshot.
+   */
+  #[DataProvider('dataProviderUpdateRestoresOwnRulesFile')]
+  public function testUpdateRestoresOwnRulesFile(bool $is_baseline, ?string $rules): void {
+    $test_dir = self::$sut . DIRECTORY_SEPARATOR . 'test_project_rules';
+    $baseline_dir = $test_dir . DIRECTORY_SEPARATOR . 'snapshots' . DIRECTORY_SEPARATOR . Snapshot::BASELINE_DIR;
+    $scenario_dir = $test_dir . DIRECTORY_SEPARATOR . 'snapshots' . DIRECTORY_SEPARATOR . 'scenario1';
+    $actual_dir = $test_dir . DIRECTORY_SEPARATOR . 'actual';
+    $tmp_dir = $test_dir . DIRECTORY_SEPARATOR . 'tmp';
+    $updated_dir = $is_baseline ? $baseline_dir : $scenario_dir;
+
+    File::mkdir($scenario_dir);
+    File::dump($baseline_dir . DIRECTORY_SEPARATOR . 'file1.txt', "original content\n");
+    File::dump($actual_dir . DIRECTORY_SEPARATOR . 'file1.txt', "modified content\n");
+    File::dump($tmp_dir . DIRECTORY_SEPARATOR . Snapshot::IGNORECONTENT, "unrelated.txt\n");
+
+    if ($rules !== NULL) {
+      File::dump($updated_dir . DIRECTORY_SEPARATOR . Snapshot::IGNORECONTENT, $rules);
+    }
+
+    $test_class_file = $test_dir . DIRECTORY_SEPARATOR . ($is_baseline ? 'BaselineUpdateTest.php' : 'ScenarioUpdateTest.php');
+    File::dump($test_class_file, $is_baseline ? $this->createTestClass($baseline_dir, $actual_dir) : $this->createScenarioTestClass($scenario_dir, $baseline_dir, $actual_dir));
+
+    $this->processCwd = $test_dir;
+    $this->processRun(
+      'php',
+      ['-d', 'sys_temp_dir=' . $tmp_dir, self::$root . '/vendor/bin/phpunit', '--no-configuration', '--do-not-cache-result', $test_class_file],
+      [],
+      ['UPDATE_SNAPSHOTS' => '1'],
+    );
+
+    $this->assertProcessErrorOutputContains($is_baseline ? '[SNAPSHOT] Baseline updated' : '[SNAPSHOT] Diffs updated');
+
+    $rules_file = $updated_dir . DIRECTORY_SEPARATOR . Snapshot::IGNORECONTENT;
+
+    if ($rules === NULL) {
+      $this->assertFileDoesNotExist($rules_file);
+    }
+    else {
+      $this->assertStringEqualsFile($rules_file, $rules);
+    }
+
+    $this->assertStringEqualsFile($tmp_dir . DIRECTORY_SEPARATOR . Snapshot::IGNORECONTENT, "unrelated.txt\n");
+    $this->assertSame([], glob($tmp_dir . DIRECTORY_SEPARATOR . '.snapshot-rules-*'), 'The update leaves no temporary directory.');
+  }
+
+  public static function dataProviderUpdateRestoresOwnRulesFile(): \Iterator {
+    yield 'baseline without rules' => [TRUE, NULL];
+    yield 'baseline with rules' => [TRUE, "*.log\n"];
+    yield 'scenario without rules' => [FALSE, NULL];
+    yield 'scenario with rules' => [FALSE, "*.log\n"];
   }
 
   public function testNoUpdateWithoutEnvVariable(): void {

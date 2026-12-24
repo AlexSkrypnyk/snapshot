@@ -310,6 +310,30 @@ final class SnapshotTest extends UnitTestCase {
     $this->assertGreaterThan(0, count($index->getFiles()));
   }
 
+  #[DataProvider('dataProviderFileNamesAreOnlyPaths')]
+  public function testFileNamesAreOnlyPaths(string $operation): void {
+    $src = self::$sut . '/src';
+    $empty = self::$sut . '/empty';
+    $dst = self::$sut . '/dst';
+    File::mkdir($empty);
+    File::dump($src . '/DateTime', 'content1');
+    File::dump($src . '/createFromFormat', 'content2');
+
+    match ($operation) {
+      'sync' => Snapshot::sync($src, $dst),
+      'diff' => Snapshot::diff($empty, $src, $dst),
+      default => Snapshot::patch($empty, $src, $dst),
+    };
+
+    $this->assertDirectoriesIdentical($src, $dst);
+  }
+
+  public static function dataProviderFileNamesAreOnlyPaths(): \Iterator {
+    yield 'sync' => ['sync'];
+    yield 'diff' => ['diff'];
+    yield 'patch' => ['patch'];
+  }
+
   public function testPatchWithContentProcessor(): void {
     $baseline = File::dir($this->locationsFixtureDir('diff') . DIRECTORY_SEPARATOR . 'baseline');
     $diff = File::dir($this->locationsFixtureDir('diff') . DIRECTORY_SEPARATOR . 'files_equal' . DIRECTORY_SEPARATOR . 'diff');
