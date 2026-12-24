@@ -21,33 +21,35 @@
 
 ---
 
+Snapshot is a PHP library for developers who test code that writes files. It compares the directory your code produced with the files you expect, and your PHPUnit test fails with a diff when they differ.
+
 ## ✨ Features
 
-- **Directory comparison** - Compare two directories for identical structure and content
-- **Baseline + diff architecture** - Store a baseline once, then only diffs per test scenario
-- **Unified diff format** - Human-readable patch files that can be reviewed in PRs
-- **Auto-update snapshots** - Automatically update snapshots when tests fail
-- **Batch update CLI** - Regenerate many snapshots at once, in parallel, with timeouts and retries
+- **Directory comparison** - Compare the structure and content of 2 directories
+- **Baseline + diff architecture** - Store a baseline once, then only the diffs for each test scenario
+- **Unified diff format** - Review snapshot changes as readable patch files in pull requests
+- **Auto-update snapshots** - Update snapshots when tests fail
+- **Batch update CLI** - Regenerate many snapshots in parallel, with timeouts and retries
 - **Version normalization** - Replace volatile versions and hashes before snapshots are written
-- **Flexible ignore rules** - Skip files, directories, or ignore content differences
-- **PHPUnit integration** - Simple trait with intuitive assertions
+- **Flexible ignore rules** - Skip files and directories, or ignore their content
+- **PHPUnit integration** - Compare directories with 2 assertions from a trait
 
 ## 🎯 Use Cases
 
-This library is designed for testing systems that generate file output:
+Use Snapshot to test systems that generate files:
 
-- **Template repositories** - Test scaffolds, skeletons, and boilerplate generators to ensure customization options produce the expected file structure
-- **Code generators** - Verify that generated code matches expected output across different configuration scenarios
-- **Build tools** - Assert that compilation or transformation processes produce correct artifacts
-- **Migration scripts** - Validate that file transformations work correctly
+- **Template repositories** - Check that scaffolds, skeletons and boilerplate generators create the expected files for each customization option
+- **Code generators** - Check that the generated code matches the expected output for each configuration
+- **Build tools** - Check that compilation or transformation produces the correct artifacts
+- **Migration scripts** - Check that file transformations work correctly
 
-For example, if you maintain a project template with customizable options (like choosing a database driver or enabling optional features), you can use this library to test each combination of options produces the correct files.
+For example, a project template might let you choose a database driver or enable optional features. With Snapshot, you can test that each combination of options creates the correct files.
 
 ## 🧩 Concepts
 
 ### Baseline
 
-A **baseline** is a reference directory containing the expected file structure and content. It represents the "golden master" that your test output is compared against.
+A **baseline** is a directory that holds the files you expect and their content. Name it `_baseline` and put it next to your snapshot directories, because [auto-update](#auto-update-snapshots) reads it from there:
 
 ```
 fixtures/
@@ -60,7 +62,7 @@ fixtures/
 
 ### Snapshot (Scenario)
 
-A **snapshot** (or scenario) represents differences from the baseline for a specific test case. Instead of duplicating the entire expected output, you only store the files that differ.
+A **snapshot** (or scenario) holds the differences from the baseline for 1 test case. You store only the files that differ from the baseline:
 
 ```
 fixtures/
@@ -76,7 +78,7 @@ fixtures/
 
 ### Diff Files
 
-Snapshot directories contain **diff files** in unified diff format. These describe how a file should differ from its baseline version:
+A snapshot directory contains **diff files** in the unified diff format. Each diff file describes how a file differs from its baseline version:
 
 ```diff
 @@ -1,8 +1,8 @@
@@ -91,11 +93,16 @@ Snapshot directories contain **diff files** in unified diff format. These descri
  ];
 ```
 
-Snapshot directories can also contain:
-- **New files** - Full file content for files not in baseline (copied as-is)
-- **Deletion markers** - Files prefixed with `-` (e.g., `-README.md`) indicate the file should not exist in this scenario
+A snapshot directory can also contain the following files:
+
+- **New files** - The full content of a file that isn't in the baseline
+- **Deletion markers** - Files whose names start with `-`. For example, `-README.md` means that `README.md` shouldn't exist in this scenario.
+
+In a snapshot directory, every file that contains `@@` is read as a diff. If your output has a new file that contains `@@` or whose name starts with `-`, a snapshot can't store it. Add the file to the baseline, or [skip](#ignore-rules) it.
 
 ## 📦 Installation
+
+Snapshot needs PHP 8.3 or later. The assertions also need PHPUnit, which you install separately. To install Snapshot, run the following command in your project's root:
 
     composer require --dev alexskrypnyk/snapshot
 
@@ -103,7 +110,7 @@ Snapshot directories can also contain:
 
 ### Basic Directory Comparison
 
-Use `assertDirectoriesIdentical()` to compare two directories:
+Add `SnapshotTrait` to your test class, then call `assertDirectoriesIdentical()` to compare 2 directories:
 
 ```php
 use AlexSkrypnyk\Snapshot\Testing\SnapshotTrait;
@@ -122,9 +129,18 @@ class MyTest extends TestCase {
 }
 ```
 
+When the directories differ, the failure message lists the missing, extra and changed files. By default, it includes the diffs of the first 10 changed files. Snapshot doesn't compare empty directories, broken symlinks or file permissions.
+
+`assertDirectoriesIdentical()` also takes the following optional arguments, in this order:
+
+- `$rules` - The [rules](#programmatic-rules) that select which files to compare
+- `$file_filter` - A callback that gets each file as an `IndexedFile` and returns `FALSE` to exclude it
+- `$show_diff` - Whether the failure message includes diffs (default: `TRUE`)
+- `$message` - The text to print before the list of differences
+
 ### Baseline + Diff Testing
 
-For multiple test scenarios sharing common files, use a baseline directory with scenario-specific diffs:
+When several test scenarios share files, compare each scenario against a common baseline and its own diffs:
 
 ```php
 public function testScenarioA(): void {
@@ -138,14 +154,20 @@ public function testScenarioA(): void {
 }
 ```
 
-This approach:
-- Reduces duplication across test fixtures
-- Makes differences between scenarios explicit
-- Produces reviewable diff files in pull requests
+`assertSnapshotMatchesBaseline()` applies the diffs to a copy of the baseline, then compares the result with the actual output. It takes 2 more optional arguments:
+
+- `$expected` - The directory to create the result in (default: a unique directory in the system's temporary directory). The assertion deletes this directory first.
+- `$message` - Your own failure message
+
+This approach has the following benefits:
+
+- Test fixtures hold fewer duplicate files.
+- The differences between scenarios are explicit.
+- Reviewers can read the diff files in pull requests.
 
 ### Auto-Update Snapshots
 
-Enable automatic snapshot updates when tests fail:
+To update a snapshot when its test fails, call `snapshotUpdateOnFailure()` from `tearDown()`:
 
 ```php
 protected function tearDown(): void {
@@ -155,15 +177,19 @@ protected function tearDown(): void {
 }
 ```
 
-Run tests with the environment variable:
+For `$snapshots_dir`, pass the snapshot directory of the current test. If the directory's name is `_baseline`, the update rewrites the baseline. Otherwise, the update rewrites the diff files in that directory. It creates them by comparing the actual output with the `_baseline` directory next to it.
+
+To update the snapshots, set the `UPDATE_SNAPSHOTS` environment variable when you run the tests:
 
 ```bash
 UPDATE_SNAPSHOTS=1 ./vendor/bin/phpunit
 ```
 
+The run that updates a snapshot still fails, because the assertion fails before `tearDown()` rewrites the files. The update runs only when a directory comparison or a patch fails. If the rewritten directory has a `.ignorecontent` file, the update keeps that file.
+
 ### Batch Snapshot Updates
 
-For tests with many datasets, use the `update-snapshots` CLI tool to update snapshots with timeout handling, automatic retries, and parallel execution:
+If a PHPUnit data provider feeds your test many datasets, 1 per snapshot, use the `update-snapshots` CLI tool. It runs PHPUnit separately for each dataset with `UPDATE_SNAPSHOTS=1`, so your test needs the `tearDown()` method from [Auto-Update Snapshots](#auto-update-snapshots):
 
 ```bash
 # Update all datasets for a test
@@ -179,36 +205,51 @@ vendor/bin/update-snapshots --jobs=8 testMySnapshot tests/snapshots
 vendor/bin/update-snapshots --root=../.. testMySnapshot tests/snapshots
 ```
 
-The tool:
-- Discovers all datasets from PHPUnit test list
-- Runs baseline dataset first (sequentially), then remaining scenarios in parallel
-- Handles timeouts with configurable retries
-- Auto-commits baseline and snapshot changes
-- Shows a live TUI progress display with scrolling when running in a terminal
-- Terminates every spawned dataset process and exits `130` (`SIGINT`) or `143` (`SIGTERM`) when signalled; requires the `pcntl` extension
+The snapshots path is relative to the project root. On Linux and macOS, the tool needs a `timeout` command that supports `--foreground`, such as the one in GNU coreutils.
 
-Options:
+The tool takes the following options:
+
 - `--root=<path>` - Project root directory (default: current directory)
 - `--test-dir=<path>` - Directory containing tests (default: `tests`)
 - `--timeout=<seconds>` - Timeout per test run (default: 30)
-- `--retries=<count>` - Max retries for timed out tests (default: 12)
+- `--retries=<count>` - Maximum number of runs for a dataset that times out, including the first run (default: 12)
 - `--jobs=<count>` - Number of parallel jobs for scenarios (default: 4)
-- `--debug` - Show PHPUnit output for failed tests
-- `--help` - Show the usage summary and exit
+- `--debug` - Show PHPUnit output for each dataset that was updated, failed or timed out
+- `--help`, `-h` - Show the usage summary and exit
+
+To suppress the tool's output, set the `SCRIPT_QUIET=1` environment variable.
 
 #### Exit Codes
 
-Updating a snapshot is the expected outcome, so the tool exits `0` when it updates one. It exits non-zero only when a dataset genuinely cannot be updated - a failure that is not a snapshot mismatch, or a run that keeps timing out. A single PHPUnit run still exits non-zero after updating a snapshot, because the assertion fails before `tearDown()` rewrites the files; the tool reclassifies those runs as updated.
+The following table lists the exit codes:
+
+| Code | Meaning |
+|------|---------|
+| `0` | Every dataset passed or was updated. |
+| `1` | A dataset failed for a reason other than a snapshot mismatch, a dataset timed out on every run or the tool couldn't start. |
+| `130` | `SIGINT` stopped the tool. |
+| `143` | `SIGTERM` stopped the tool. |
+
+With the `pcntl` extension, the tool ends every PHPUnit process it started before it exits on a signal.
 
 #### Parallel Execution
 
-When updating all datasets, the baseline is always run first (since other scenarios may depend on it). Once the baseline completes, all remaining scenarios run in parallel using the number of jobs specified by `--jobs`.
+Without dataset names, the tool updates every dataset of the test:
 
-In a TTY terminal, a live progress display shows the status of all tasks with keyboard scrolling (arrow keys and Page Up/Down). In non-TTY environments (e.g., CI), results are printed after all tasks complete.
+1. It finds the datasets in PHPUnit's test list.
+2. It runs the dataset named `baseline` first, because the other datasets are compared against the baseline. If the baseline changed, the tool commits it.
+3. It runs the remaining datasets in parallel, up to the number of jobs set by `--jobs`.
+4. It commits the changed snapshots. If step 2 created a commit, the tool amends that commit.
+
+Each commit includes everything that's staged in Git, so unstage unrelated changes before you run the tool.
+
+With dataset names, the tool runs those datasets one at a time and leaves the changes uncommitted.
+
+In a terminal, a live display shows the status of every dataset. To scroll it, press <kbd>↑</kbd>, <kbd>↓</kbd>, <kbd>Page Up</kbd> or <kbd>Page Down</kbd>. Elsewhere, such as in CI, the tool prints each result when its dataset finishes.
 
 ### Ignore Rules
 
-Create a `.ignorecontent` file in your baseline directory to control which files are compared and how.
+Create a `.ignorecontent` file in your baseline directory to control which files are compared and how:
 
 ```
 # Skip by file name, anywhere in the tree
@@ -227,47 +268,47 @@ build/cache/
 ^package-lock.json
 ```
 
-A pattern is matched in one of two ways, depending on whether it contains a `/`:
+Snapshot matches each kind of rule in a different way:
 
-- **Without a `/`** the pattern is matched against the file name alone, so `*.log` skips every `.log` file at any depth.
-- **With a `/`** the pattern is matched against the path relative to the directory being indexed, so `build/cache/` only skips that one directory.
+- **A pattern without a `/`** is matched against the filename, so `*.log` skips every `.log` file at any depth.
+- **A pattern with a `/`** is matched against the path relative to the directory being scanned, so `build/cache/` skips only that directory.
+- **A `!` rule** applies when either the filename or the relative path matches. It overrides both kinds of skip rule, so `!important.log` keeps that file when `*.log` skips the others.
+- **A `^` rule** is matched against the relative path only. `^composer.lock` applies to the file at the root, and `^*/composer.lock` applies to the files in subdirectories, at any depth.
+- **A `!^` rule** is also matched against the relative path only. It overrides a `^` rule, so `!^composer.lock` compares that file's content.
 
-A `!` rule overrides either kind: it is matched against both the file name and the relative path, so `!important.log` keeps that file even though `*.log` would otherwise skip it.
+Snapshot always skips the `.ignorecontent` file and the `.git/` directory at the root of the scanned directory. A `!` rule can't include them.
 
-A `!^` rule overrides content ignoring instead: `!^composer.lock` keeps comparing that file's content even though `^composer.lock` would otherwise leave it unchecked. Unlike `!`, a `!^` rule is matched only against the relative path, the same way a `^` rule is.
+Write patterns with a forward slash on every platform. Snapshot also reports relative paths with a forward slash. 2 symlinks match when their targets match. For a target inside the scanned directory, Snapshot compares the path from the link's directory to the target. A link such as `dir/link.txt -> target.txt` then has the same target on Windows and Linux.
 
-The `.ignorecontent` file itself and the `.git/` directory are always skipped and cannot be re-included by any `!` rule.
-
-Patterns are always written with a forward slash, on every platform. The file is portable text, so a Windows host reads `build/cache/` as the same path pattern a Linux host does.
-
-An index also reports relative paths with a forward slash on every platform. A symlink whose target is inside the indexed directory is compared by its target relative to the link's directory. Windows reports every link target as an absolute path, so this rewrite lets `dir/link.txt -> target.txt` match on Windows and Linux.
+A snapshot directory can have its own `.ignorecontent` file, which applies to the files stored in that directory. For example, it can skip a `.gitkeep` file.
 
 #### Why Ignore Content?
 
-Some files should exist but have unpredictable or environment-specific content:
+Some files should exist, but their content changes between runs or environments:
 
-- **`composer.lock`** - You want to verify it was generated, but the exact content depends on dependency resolution timing and isn't meaningful to test
-- **`package-lock.json`** - Same as above for npm dependencies
-- **Generated timestamps** - Files containing build dates or version hashes
-- **Environment configs** - Files that vary between CI and local environments
+- **Lock files** - The content of `composer.lock` and `package-lock.json` depends on the versions available when the dependencies were resolved
+- **Generated files** - Files that contain build dates or version hashes
+- **Environment configs** - Files that differ between CI and local environments
 
-Using `^filename` ensures the file exists without failing on content differences. Comparison is the only operation the rule changes: `sync()` and `patch()` still copy the file verbatim, so an ignored file reaches its destination intact.
+A `^` rule checks that the file exists and accepts any content. By default, `sync()` and `patch()` copy such a file with its content. An [auto-update](#auto-update-snapshots) of the baseline writes `content_ignored` in place of the file's content, so the stored file stays the same between updates.
 
 #### Pattern Reference
+
+The following table shows the effect of each kind of pattern:
 
 | Pattern | Effect |
 |---------|--------|
 | `*.log` | Skip every file whose name matches the glob, at any depth |
 | `cache/` | Skip the directory and everything under it |
-| `cache/*` | Skip the files directly in the directory, but not its subdirectories |
-| `!cache/keep.txt` | Include this file even though another rule would otherwise skip it |
-| `^composer.lock` | Check that the file exists, but do not compare its content |
-| `^cache/` | Check that files under the directory exist, but do not compare their content |
-| `!^composer.lock` | Compare this file's content even though a `^` rule would otherwise ignore it |
+| `cache/*` | Skip the files directly in the directory and keep its subdirectories |
+| `!cache/keep.txt` | Include this file when another rule skips it |
+| `^composer.lock` | Check that the file exists and accept any content |
+| `^cache/` | Check that the files under the directory exist and accept any content |
+| `!^composer.lock` | Compare this file's content when a `^` rule ignores it |
 
 ### Programmatic API
 
-Use the `Snapshot` class directly for custom workflows:
+To compare, diff, patch or sync directories outside a PHPUnit assertion, use the `Snapshot` class:
 
 ```php
 use AlexSkrypnyk\Snapshot\Snapshot;
@@ -289,9 +330,15 @@ Snapshot::patch($baseline, $diffs, $destination);
 Snapshot::sync($source, $destination);
 ```
 
+`render()` returns `NULL` when the directories match. To read the differences in code, call the following methods on `$comparer`:
+
+- `getAbsentLeftDiffs()` - Files that exist only in the actual directory
+- `getAbsentRightDiffs()` - Files that exist only in the baseline
+- `getContentDiffs()` - Files that exist in both directories with different content
+
 ### Fluent Builder API
 
-For configured operations with rules, a file filter or a content processor, use `SnapshotBuilder`:
+To use the same settings for several operations, configure a `SnapshotBuilder`. It holds rules and 2 callbacks: a file filter and a content processor.
 
 ```php
 use AlexSkrypnyk\Snapshot\Index\IndexedFile;
@@ -320,18 +367,18 @@ $builder->diff($baseline, $actual, $output);
 $builder->patch($baseline, $diffs, $destination);
 ```
 
-The two callbacks serve different operations and receive different values:
+The following table compares the 2 callbacks:
 
 | Callback | Used by | Receives | Effect |
 |----------|---------|----------|--------|
 | `withFileFilter()` | `scan()`, `compare()`, `diff()`, `sync()` | An `IndexedFile` | Returning `FALSE` excludes the file from the index |
-| `withContentProcessor()` | `patch()` | The patched file content as a string | The returned string is written back to the file |
+| `withContentProcessor()` | `patch()` | The content of each file in the destination, as a string | The returned string is written back to the file |
 
-`patch()` takes no file filter: its baseline sync and its scan of the diffs directory are driven by the configured rules alone.
+To exclude files from `patch()`, use rules.
 
 ### Programmatic Rules
 
-Configure comparison rules programmatically using the `Rules` class:
+To set the rules in code, use the `Rules` class. Rules that you pass to an operation replace the `.ignorecontent` file:
 
 ```php
 use AlexSkrypnyk\Snapshot\Rules\Rules;
@@ -357,7 +404,14 @@ $rules = Rules::fromFile($baseline . '/.ignorecontent');
 $comparer = Snapshot::compare($baseline, $actual, $rules);
 ```
 
-The presets are built from rule sets. Extend `AbstractRuleSet` to define your own reusable set and turn it into rules with `Rules::fromRuleSet()`:
+The following table lists the patterns in each preset:
+
+| Preset | Skips | Ignores the content of |
+|--------|-------|------------------------|
+| `Rules::phpProject()` | `vendor/`, `.phpunit.cache/`, `.phpcs-cache`, `.php-cs-fixer.cache`, `.phpbench/` | `composer.lock` |
+| `Rules::nodeProject()` | `node_modules/`, `.npm/`, `.yarn/`, `dist/`, `build/`, `.next/`, `.nuxt/`, `.cache/` | `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lockb`, `bun.lock`, `deno.lock` |
+
+Each preset comes from a rule set, a class that holds patterns. To define a rule set of your own, extend `AbstractRuleSet` and pass it to `Rules::fromRuleSet()`:
 
 ```php
 use AlexSkrypnyk\Snapshot\Rules\AbstractRuleSet;
@@ -380,33 +434,53 @@ class MyProjectRuleSet extends AbstractRuleSet {
 $rules = Rules::fromRuleSet(new MyProjectRuleSet());
 ```
 
-Each constant maps to the matching `Rules` pattern list, and a set can define only the constants it needs - the rest default to empty.
+Define only the constants your set needs. The others default to an empty list.
+
+The following table shows how to write each kind of rule in the file and in code:
+
+| `.ignorecontent` line | `Rules` method | `SnapshotBuilder` method | Rule set constant |
+|-----------------------|----------------|--------------------------|-------------------|
+| `*.log` | `global()` | `addGlobal()` | `GLOBAL_PATTERNS` |
+| `build/cache/` | `skip()` | `addSkip()` | `SKIP_PATTERNS` |
+| `!important.log` | `include()` | `addInclude()` | `INCLUDE_PATTERNS` |
+| `^composer.lock` | `ignoreContent()` | `addIgnoreContent()` | `IGNORE_CONTENT_PATTERNS` |
+| `!^composer.lock` | `includeContent()` | `addIncludeContent()` | `INCLUDE_CONTENT_PATTERNS` |
+
+`skip()` matches the relative path even when the pattern has no `/`. To skip a filename at any depth, use `global()`.
 
 ### Version Normalization
 
-When updating snapshots, volatile content like version numbers and commit hashes can cause unnecessary churn. The `Replacer` class automatically normalizes this content during snapshot updates.
+Version numbers and commit hashes change often, so they add noise to snapshot updates. By default, Snapshot replaces them in the actual output with placeholders before an update. It uses the `Replacer` class from the `alexskrypnyk/file` package, which Composer installs with Snapshot.
+
+The assertions compare the output as is. If your output contains versions or hashes, run the [default replacements](#default-behavior) on it before you call an assertion.
 
 #### Default Behavior
 
-The `snapshotUpdateBefore()` hook automatically applies version normalization using `File::getReplacer()->addVersionReplacements()`:
+`snapshotUpdateOnFailure()` calls the `snapshotUpdateBefore()` hook, which applies the default replacements:
 
 ```php
 // This happens automatically in snapshotUpdateOnFailure()
 File::getReplacer()->addVersionReplacements()->replaceInDir($actual);
 ```
 
-The default patterns replace:
-- Semver versions (`1.2.3`, `v1.2.3-beta.1`) → `__VERSION__`
-- Git hashes prefixed with `@` or `#` (`@abc123...`) → `@__HASH__`
-- SRI integrity hashes (`sha512-...`) → `__INTEGRITY__`
-- Docker image tags, including digests and `canary` (`nginx:1.21.0`) → `nginx:__VERSION__`
-- GitHub Actions versions and digests (`actions/checkout@v4`) → `actions/checkout@__VERSION__`
-- Node versions in workflows (`node-version: 20.1.0`) → `node-version: __VERSION__`
-- Package versions in JSON (`"^1.2.3"`) → `"__VERSION__"`
+The following table lists the default replacements:
+
+| Content | Example | Result |
+|---------|---------|--------|
+| Semantic versions | `v1.2.3-beta.1` | `__VERSION__` |
+| Package versions and constraints in JSON | `"^1.2.3"` | `"__VERSION__"` |
+| Git hashes prefixed with `@` or `#` | `@abc123...` | `@__HASH__` |
+| `sha512` integrity hashes | `sha512-...` | `__INTEGRITY__` |
+| Docker image tags, including `canary` | `library/nginx:1.21.0` | `library/nginx:__VERSION__` |
+| Docker image digests | `nginx@sha256:...` | `nginx@__HASH__` |
+| GitHub Actions versions | `actions/checkout@v4` | `actions/checkout@__VERSION__` |
+| GitHub Actions digests | `actions/checkout@abc123... # v4` | `actions/checkout@__HASH__ # __VERSION__` |
+| GitHub Actions runner labels | `ubuntu-latest` | `ubuntu-__VERSION__` |
+| Node.js versions in workflows | `node-version: 20.1.0` | `node-version: __VERSION__` |
 
 #### Customizing Version Replacement
 
-Override `snapshotUpdateBefore()` to customize the replacement behavior:
+To change the replacements, override `snapshotUpdateBefore()` in your test class. Import `AlexSkrypnyk\File\File` and `AlexSkrypnyk\File\Replacer\Replacement` for this example:
 
 ```php
 protected function snapshotUpdateBefore(string $actual): void {
@@ -421,7 +495,7 @@ protected function snapshotUpdateBefore(string $actual): void {
 }
 ```
 
-Or disable version replacement entirely:
+To keep versions as they are, override the method with an empty body:
 
 ```php
 protected function snapshotUpdateBefore(string $actual): void {
@@ -431,7 +505,7 @@ protected function snapshotUpdateBefore(string $actual): void {
 
 #### Standalone Usage
 
-Use `Replacer` independently for custom workflows:
+To replace content outside a snapshot update, use `Replacer` directly:
 
 ```php
 use AlexSkrypnyk\File\File;
@@ -459,20 +533,21 @@ $replacer->replaceInDir($directory);
 
 ## ⬆️ Upgrading
 
-This release settles the public API and contains breaking changes.
+Version 1.5.0 changed the public API. If you upgrade from an earlier version, check your code for the following changes:
 
-- **Read this first - one break is silent.** `assertSnapshotMatchesBaseline()` reordered its three leading string parameters from `($actual, $baseline, $diffs)` to `($baseline, $diffs, $actual)`. Every parameter is a string path, so an un-updated call still type-checks and runs against the wrong directories instead of failing at the call site. Update every call site before upgrading.
-- **The companion break is loud.** `assertDirectoriesIdentical()` moved `$message` to last and promoted `$rules` to third, so an un-updated call that passed a message third now throws a `TypeError` rather than misbehaving quietly.
-- **`sync()` no longer rewrites content-ignored files.** `Snapshot::sync()` and `SnapshotBuilder::sync()` used to write the fixed marker `content_ignored` in place of the content of every file matched by a `^` rule, so syncing a tree that carried a `.ignorecontent` produced a destination with placeholder text instead of the real files. They now copy every file verbatim. Pass `placeholder_ignored_content: TRUE` to get the old behaviour, which is what `SnapshotTrait` uses to keep volatile files stable in a committed baseline.
+- **`assertSnapshotMatchesBaseline()` takes its paths in a different order.** The order is `($baseline, $diffs, $actual)`. Before 1.5.0, it was `($actual, $baseline, $diffs)`. PHP reports no error for a call in the old order, because every path is a string. The call then compares the wrong directories, so update every call.
+- **`assertDirectoriesIdentical()` takes `$rules` third and `$message` last.** A call that passes a message third throws a `TypeError`.
+- **`sync()` copies content-ignored files as is.** Before 1.5.0, `Snapshot::sync()` and `SnapshotBuilder::sync()` wrote `content_ignored` in place of the content of every file matched by a `^` rule. To write that placeholder, pass `placeholder_ignored_content: TRUE`.
 
-Every renamed or reshaped public symbol:
+The following table lists the renamed and changed symbols:
 
 | Old | New |
 |-----|-----|
 | `assertSnapshotMatchesBaseline($actual, $baseline, $diffs, $expected, $message)` | `assertSnapshotMatchesBaseline($baseline, $diffs, $actual, $expected, $message)` |
-| `assertDirectoriesIdentical($dir1, $dir2, $message, $match_content, $show_diff, $rules)` | `assertDirectoriesIdentical($expected, $actual, $rules, $file_filter, $show_diff, $message)` |
-| `Snapshot::scan/compare/diff/sync(..., $content_processor)` | `Snapshot::scan/compare/diff/sync(..., $file_filter)` |
-| `Snapshot::patch($baseline, $patches, ...)` | `Snapshot::patch($baseline, $diffs, ...)` |
+| `assertDirectoriesIdentical($dir1, $dir2, $message, $match_content, $show_diff)` | `assertDirectoriesIdentical($expected, $actual, $rules, $file_filter, $show_diff, $message)` |
+| `Snapshot::scan/compare/diff(..., $content_processor)` | `Snapshot::scan/compare/diff(..., $file_filter)` |
+| `Snapshot::sync($source, $destination, $permissions, $copy_empty_dirs)` | `Snapshot::sync($source, $destination, $permissions, $copy_empty_dirs, $rules, $file_filter, $placeholder_ignored_content)` |
+| `Snapshot::patch($baseline, $patches, $destination, $content_processor)` | `Snapshot::patch($baseline, $diffs, $destination, $rules, $content_processor)` |
 | `SnapshotBuilder::patch($baseline, $patches, ...)` | `SnapshotBuilder::patch($baseline, $diffs, ...)` |
 | `SnapshotBuilder::withContentProcessor()` fed every operation | `withContentProcessor()` feeds `patch()` only; new `withFileFilter()` feeds `scan()`, `compare()`, `diff()`, `sync()` |
 | `SnapshotBuilder::withContentProcessor(callable $processor)` | `SnapshotBuilder::withContentProcessor(callable $content_processor)` |
@@ -483,15 +558,21 @@ Every renamed or reshaped public symbol:
 | `IndexedFile::setBasepath/setContent/setIgnoreContent(): void` | the same methods returning `static`, on `IndexedFileInterface` too |
 | `RuleSetInterface::getSkipPatterns()` | `RuleSetInterface::getSkip()` |
 | `RuleSetInterface::getIgnoreContentPatterns()` | `RuleSetInterface::getIgnoreContent()` |
-| `RuleSetInterface::toRules()` | removed; use `Rules::fromRuleSet($set)` or `$set->applyTo()` |
+| `RuleSetInterface::toRules()` | Removed; use `Rules::fromRuleSet($set)` or `$set->applyTo()` |
 | `RuleSetInterface::applyTo(?Rules $rules): Rules` | `applyTo(?RulesInterface $rules): RulesInterface` |
 | `Rules::create/fromRuleSet/phpProject/nodeProject/fromFile(): self` | the same factories returning `static` |
-| `?Rules` parameters and returns across the facade, builder, trait and `Index` | `?RulesInterface` |
+| `?Rules` parameters and returns across `Snapshot`, `SnapshotBuilder`, `SnapshotTrait` and `Index` | `?RulesInterface` |
 | `PatchException::$file_path/$line_number/$line_content` | `$filePath/$lineNumber/$lineContent`; the getters are unchanged |
-| `RulesInterface::addSkip/addIgnoreContent/addGlobal/addInclude/addIncludeContent(string $pattern)` | the same methods taking `string ...$patterns` |
+| `RulesInterface::addSkip/addIgnoreContent/addGlobal/addInclude(string $pattern)` | the same methods taking `string ...$patterns` |
 | `SyncerInterface::sync($dst, $permissions, $copy_empty_dirs)` | `sync($dst, $permissions, $copy_empty_dirs, $placeholder_ignored_content)` |
 
-Additive for callers, breaking for direct implementers: `Rules::global()` (also on `RulesInterface`) and `RuleSetInterface::getGlobal()`/`getInclude()`/`getIncludeContent()` with their `GLOBAL_PATTERNS`, `INCLUDE_PATTERNS` and `INCLUDE_CONTENT_PATTERNS` constants, the variadic `RulesInterface::add*()` signatures, and the fourth `SyncerInterface::sync()` parameter. Classes extending `Rules`, `AbstractRuleSet` or `Syncer` inherit them and need no change; classes implementing `RulesInterface`, `RuleSetInterface` or `SyncerInterface` directly must match the new signatures. Purely additive: `SnapshotBuilder::addGlobal()`, `SnapshotBuilder::withFileFilter()`/`getFileFilter()` and the `Rules::PATTERN_SEPARATOR` constant.
+If a class of yours implements 1 of the following interfaces directly, add or change these methods. Classes that extend `Rules`, `AbstractRuleSet` or `Syncer` inherit them.
+
+- `RulesInterface` - `global()`, `includeContent()`, `addIncludeContent()`, `getIncludeContent()` and the `add*()` methods with `string ...$patterns`
+- `RuleSetInterface` - `getGlobal()`, `getInclude()` and `getIncludeContent()`
+- `SyncerInterface` - `sync()` with the fourth parameter, `$placeholder_ignored_content`
+
+Version 1.5.0 also added `SnapshotBuilder::addGlobal()`, `SnapshotBuilder::addIncludeContent()`, `SnapshotBuilder::withFileFilter()`, `SnapshotBuilder::getFileFilter()` and the `Rules::PATTERN_SEPARATOR` constant. Rule sets gained the `GLOBAL_PATTERNS`, `INCLUDE_PATTERNS` and `INCLUDE_CONTENT_PATTERNS` constants.
 
 ## 🤝 Contributing
 

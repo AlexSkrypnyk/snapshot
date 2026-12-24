@@ -23,7 +23,7 @@ vendor/bin/phpunit --filter testMethodName
 
 ## Performance benchmarks
 
-PHPBench measures the core operations against a stored baseline. CI compares each run to that baseline and fails when a benchmark moves by more than 5%.
+PHPBench measures the core operations against a stored baseline. CI fails when a benchmark runs more than 5% slower than the baseline. The following commands run the benchmarks and update the baseline:
 
 ```bash
 # Run benchmarks against the stored baseline.
@@ -36,6 +36,8 @@ composer benchmark-baseline
 vendor/bin/phpbench run benchmarks/SnapshotBench.php --iterations=1 --revs=1
 ```
 
+Timings depend on the machine. To measure the baseline on the machines that CI uses, a maintainer can run the `Benchmark PHP` workflow on your branch with **Refresh baseline (only works on PR branches)** selected. The workflow commits the new baseline to that branch.
+
 ## Submit a change
 
 Follow these rules for every pull request:
@@ -47,7 +49,7 @@ Follow these rules for every pull request:
 
 The `main` branch ruleset blocks the merge until these checks pass:
 
-- Every `Test PHP` job, such as `PHP 8.4, Deps normal, ubuntu-latest`
+- Every PHP version job of `Test PHP`, such as `PHP 8.4, Deps normal, ubuntu-latest`
 - `Benchmarks, PHP 8.3`, from `Benchmark PHP`
 - `codecov/patch` and `codecov/project`
 - `Audit`, which rates the repository's security practices with OpenSSF Scorecard
