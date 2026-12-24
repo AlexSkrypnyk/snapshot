@@ -385,6 +385,7 @@ final class IndexTest extends UnitTestCase {
     yield 'double_asterisk_direct_child' => ['dir/file.txt', 'dir/**', TRUE];
     yield 'double_asterisk_excludes_nested' => ['dir/a/file.txt', 'dir/**', FALSE];
     yield 'direct_child_literal_brackets' => ['dir[1]/file.txt', 'dir[1]/*', TRUE];
+    yield 'direct_child_brackets_are_not_a_character_class' => ['dir1/file.txt', 'dir[1]/*', FALSE];
     yield 'direct_child_hidden_file' => ['dir/.hidden', 'dir/*', TRUE];
     yield 'fnmatch_without_child_wildcard_crosses_directories' => ['a/b/file.txt', '*/file.txt', TRUE];
   }

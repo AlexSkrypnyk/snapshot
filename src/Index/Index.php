@@ -234,13 +234,17 @@ class Index implements IndexInterface {
       return str_starts_with($path, $pattern);
     }
 
-    // Match direct children (e.g., "dir/*"). The parent is compared literally,
-    // so a directory name can hold glob characters.
+    // Match direct children (e.g., "dir/*"). A parent without "*" or "?" is
+    // compared literally, so a directory name can hold brackets.
     if (str_ends_with($pattern, '/*')) {
       $parent_dir = substr($pattern, 0, -1);
 
       if (str_starts_with($path, $parent_dir) && !str_contains(substr($path, strlen($parent_dir)), Rules::PATTERN_SEPARATOR)) {
         return TRUE;
+      }
+
+      if (strpbrk($parent_dir, '*?') === FALSE) {
+        return FALSE;
       }
     }
 
