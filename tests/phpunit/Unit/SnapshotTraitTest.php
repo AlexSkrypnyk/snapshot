@@ -298,4 +298,34 @@ final class SnapshotTraitTest extends TestCase {
     }
   }
 
+  public function testFailedBaselineUpdateRemovesTemporaryRules(): void {
+    File::mkdir($this->baselineDir);
+
+    try {
+      $this->snapshotUpdateBaseline($this->baselineDir, $this->tmpDir . DIRECTORY_SEPARATOR . 'nonexistent', $this->tmpDir);
+      $this->fail('The update should have failed');
+    }
+    catch (\Exception $exception) {
+      $this->assertNotInstanceOf(AssertionFailedError::class, $exception);
+    }
+
+    $this->assertSame([], glob($this->tmpDir . DIRECTORY_SEPARATOR . '.snapshot-rules-*'));
+  }
+
+  public function testFailedDiffsUpdateRestoresRules(): void {
+    File::mkdir($this->actualDir);
+    File::dump($this->diffDir . DIRECTORY_SEPARATOR . Snapshot::IGNORECONTENT, "*.log\n");
+
+    try {
+      $this->snapshotUpdateDiffs($this->tmpDir . DIRECTORY_SEPARATOR . 'nonexistent', $this->diffDir, $this->actualDir, $this->tmpDir);
+      $this->fail('The update should have failed');
+    }
+    catch (\Exception $exception) {
+      $this->assertNotInstanceOf(AssertionFailedError::class, $exception);
+    }
+
+    $this->assertStringEqualsFile($this->diffDir . DIRECTORY_SEPARATOR . Snapshot::IGNORECONTENT, "*.log\n");
+    $this->assertSame([], glob($this->tmpDir . DIRECTORY_SEPARATOR . '.snapshot-rules-*'));
+  }
+
 }

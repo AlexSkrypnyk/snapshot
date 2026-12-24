@@ -68,14 +68,28 @@ To pull the latest infrastructure from the Scaffold template into this project, 
 
 ### Configure the GitHub repository
 
-To apply the Scaffold repository settings, labels, security settings and rulesets to this project's GitHub repository, run the following command in the project's root directory:
+To apply the Scaffold repository settings, labels, security settings and rulesets to this project's GitHub repository, run the following commands in the project's root directory:
 
-```bash
-curl -fsSL https://getscaffold.dev/install.sh | bash -s -- github --no-github-labels-prune
-```
+1. Download the installer of the latest template release:
+
+   ```bash
+   curl -fsSL --create-dirs https://getscaffold.dev/install.sh -o .artifacts/tmp/install.sh
+   ```
+
+2. Verify that the template's release workflow built the installer. If the command fails, stop and don't run the installer:
+
+   ```bash
+   gh attestation verify .artifacts/tmp/install.sh --repo AlexSkrypnyk/scaffold --signer-workflow AlexSkrypnyk/scaffold/.github/workflows/scaffold-release-installer.yml
+   ```
+
+3. Run the installer:
+
+   ```bash
+   bash .artifacts/tmp/install.sh github --no-github-labels-prune
+   ```
 
 The `--no-github-labels-prune` flag keeps the labels outside the Scaffold list, such as the `A1`-`A8` labels. Without the flag, the command deletes those labels from the repository and from every issue and pull request.
 
-The command needs [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. The [GitHub repository setup](https://getscaffold.dev/github) page lists the permissions the token needs.
+The commands need [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. Only the installer uses that token, so sign in with `gh auth login` or set `GH_TOKEN` for the verification in step 2. The [GitHub repository setup](https://getscaffold.dev/github) page lists the permissions the token needs.
 
 After the repository is configured, follow [Harden your project](https://getscaffold.dev/harden) for the security steps that only the project's owner can take, such as earning the OpenSSF Best Practices badge.

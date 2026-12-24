@@ -48,6 +48,12 @@
             "groupName": "runtime dependencies",
             "groupSlug": "runtime",
             "automerge": false
+        },
+        {
+            "matchManagers": ["github-actions"],
+            "groupName": "GitHub Actions",
+            "groupSlug": "github-actions",
+            "automerge": false
         }
     ]
 }
