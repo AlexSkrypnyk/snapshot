@@ -211,7 +211,9 @@ class Index implements IndexInterface {
    *
    * Handles several types of patterns:
    * - Directory patterns ending with / (match all files inside directory)
-   * - Direct child patterns with /* (match only files directly in directory)
+   * - Direct child patterns ending with /* (match only files directly in
+   *   directory)
+   * - Glob patterns with /* elsewhere (each * matches within 1 directory level)
    * - Standard file glob patterns (using fnmatch)
    *
    * @param string $path
@@ -232,15 +234,26 @@ class Index implements IndexInterface {
       return str_starts_with($path, $pattern);
     }
 
-    // Match direct children (e.g., "dir/*").
-    if (str_contains($pattern, '/*')) {
-      $parent_dir = rtrim($pattern, '/*') . Rules::PATTERN_SEPARATOR;
+    // Match direct children (e.g., "dir/*"). A parent without "*" or "?" is
+    // compared literally, so a directory name can hold brackets.
+    if (str_ends_with($pattern, '/*')) {
+      $parent_dir = substr($pattern, 0, -1);
 
-      return str_starts_with($path, $parent_dir) && substr_count($path, Rules::PATTERN_SEPARATOR) === substr_count($parent_dir, Rules::PATTERN_SEPARATOR);
+      if (str_starts_with($path, $parent_dir) && !str_contains(substr($path, strlen($parent_dir)), Rules::PATTERN_SEPARATOR)) {
+        return TRUE;
+      }
+
+      if (strpbrk($parent_dir, '*?') === FALSE) {
+        return FALSE;
+      }
     }
 
+    // Match a "/*" glob (e.g., "dir/*.txt") within 1 directory level, the same
+    // way as direct children.
+    $flags = str_contains($pattern, '/*') ? FNM_PATHNAME : 0;
+
     // @phpcs:ignore Drupal.Functions.DiscouragedFunctions.Discouraged
-    return fnmatch($pattern, $path);
+    return fnmatch($pattern, $path, $flags);
   }
 
   /**

@@ -424,4 +424,18 @@ final class IndexedFileTest extends UnitTestCase {
     return $value;
   }
 
+  public function testIsIgnoreContentWithMarkerAsContent(): void {
+    $file_path = self::$sut . '/test.txt';
+    file_put_contents($file_path, IndexedFile::CONTENT_IGNORED_MARKER);
+    $indexed_file = new IndexedFile($file_path, self::$sut);
+
+    $this->assertFalse($indexed_file->isIgnoreContent());
+    $this->assertSame(IndexedFile::CONTENT_IGNORED_MARKER, $indexed_file->getContent());
+    $this->assertFalse($indexed_file->isIgnoreContent());
+
+    $indexed_file->setIgnoreContent();
+    $indexed_file->setContent('content');
+    $this->assertFalse($indexed_file->isIgnoreContent());
+  }
+
 }

@@ -250,6 +250,7 @@ class Rules implements RulesInterface {
    *  file    Ignore file.
    *  dir/    Ignore directory and all subdirectories.
    *  dir/*   Ignore all files in directory, but not subdirectories.
+   *  dir/*.x Ignore matching files in directory, but not subdirectories.
    *  ^file   Ignore content changes in file, but not the file itself.
    *  ^dir/   Ignore content changes in all files under the directory, at any
    *          depth.

@@ -16,6 +16,11 @@ use SebastianBergmann\Diff\Output\UnifiedDiffOutputBuilder;
 class Diff implements DiffInterface {
 
   /**
+   * Unified diff line that follows a line without a final newline.
+   */
+  public const NO_NEWLINE_MARKER = '\\ No newline at end of file';
+
+  /**
    * The left (source) file.
    */
   protected IndexedFileInterface $left;
@@ -146,7 +151,77 @@ class Diff implements DiffInterface {
     $left_content = $diff->existsLeft() ? $diff->getLeft()->getContent() : '';
     $right_content = $diff->existsRight() ? $diff->getRight()->getContent() : '';
 
-    return (new Differ(new UnifiedDiffOutputBuilder('', TRUE)))->diff($left_content, $right_content);
+    $builder = new UnifiedDiffOutputBuilder('', TRUE);
+    $entries = (new Differ($builder))->diffToArray(static::splitLines($left_content), static::splitLines($right_content));
+
+    // The builder writes the line ending warning inside a hunk, which makes
+    // the hunk invalid.
+    $entries = array_filter($entries, static fn(array $entry): bool => $entry[1] !== Differ::DIFF_LINE_END_WARNING);
+
+    return $builder->getDiff(array_values($entries));
+  }
+
+  /**
+   * Checks if the files use different line endings.
+   *
+   * @return bool
+   *   TRUE if both files have line endings and the kinds of line endings
+   *   differ, FALSE otherwise.
+   */
+  public function hasDifferentLineEndings(): bool {
+    if (!$this->existsLeft() || !$this->existsRight()) {
+      return FALSE;
+    }
+
+    $left = static::lineEndings($this->left->getContent());
+    $right = static::lineEndings($this->right->getContent());
+
+    return $left !== [] && $right !== [] && $left !== $right;
+  }
+
+  /**
+   * Splits content into the lines of a unified diff.
+   *
+   * Lines end with a line feed only, so a carriage return stays in its line.
+   *
+   * @param string $content
+   *   The content to split.
+   *
+   * @return list<string>
+   *   Array of lines with their line endings. An unterminated last line
+   *   includes the marker of a missing final newline.
+   */
+  protected static function splitLines(string $content): array {
+    if ($content === '') {
+      return [];
+    }
+
+    $lines = explode("\n", $content);
+    $last = array_pop($lines);
+    $lines = array_map(static fn(string $line): string => $line . "\n", $lines);
+
+    if ($last !== '') {
+      $lines[] = $last . "\n" . static::NO_NEWLINE_MARKER . "\n";
+    }
+
+    return $lines;
+  }
+
+  /**
+   * Collects the kinds of line endings used in content.
+   *
+   * @param string $content
+   *   The content to check.
+   *
+   * @return array<int, string>
+   *   Sorted array of unique line endings.
+   */
+  protected static function lineEndings(string $content): array {
+    preg_match_all('/\r?\n/', $content, $matches);
+    $endings = array_unique($matches[0]);
+    sort($endings);
+
+    return $endings;
   }
 
 }

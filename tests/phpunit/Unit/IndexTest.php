@@ -373,6 +373,21 @@ final class IndexTest extends UnitTestCase {
     yield 'subdirectory_mismatch' => ['dir/anotherdir/file.txt', 'dir/subdir/*', FALSE];
     yield 'fnmatch_prefix_match' => ['dir/file.txt', 'dir/f*.txt', TRUE];
     yield 'fnmatch_prefix_mismatch' => ['dir/afile.txt', 'dir/f*.txt', FALSE];
+    yield 'child_extension_match' => ['dir/file.txt', 'dir/*.txt', TRUE];
+    yield 'child_extension_mismatch' => ['dir/file.md', 'dir/*.txt', FALSE];
+    yield 'wildcard_directory_match' => ['a/deep/file.txt', '*/deep/*', TRUE];
+    yield 'wildcard_directory_excludes_nested_parent' => ['a/b/deep/file.txt', '*/deep/*', FALSE];
+    yield 'wildcard_directory_excludes_nested_child' => ['a/deep/b/file.txt', '*/deep/*', FALSE];
+    yield 'wildcard_middle_directory_match' => ['a/b/file.txt', 'a/*/file.txt', TRUE];
+    yield 'wildcard_middle_directory_mismatch' => ['a/b/c/file.txt', 'a/*/file.txt', FALSE];
+    yield 'grandchild_match' => ['dir/a/file.txt', 'dir/*/*', TRUE];
+    yield 'grandchild_excludes_child' => ['dir/file.txt', 'dir/*/*', FALSE];
+    yield 'double_asterisk_direct_child' => ['dir/file.txt', 'dir/**', TRUE];
+    yield 'double_asterisk_excludes_nested' => ['dir/a/file.txt', 'dir/**', FALSE];
+    yield 'direct_child_literal_brackets' => ['dir[1]/file.txt', 'dir[1]/*', TRUE];
+    yield 'direct_child_brackets_are_not_a_character_class' => ['dir1/file.txt', 'dir[1]/*', FALSE];
+    yield 'direct_child_hidden_file' => ['dir/.hidden', 'dir/*', TRUE];
+    yield 'fnmatch_without_child_wildcard_crosses_directories' => ['a/b/file.txt', '*/file.txt', TRUE];
   }
 
   public function testScanDirectorySkipLogic(): void {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexSkrypnyk\Snapshot\Tests\Unit;
 
+use AlexSkrypnyk\File\File;
 use AlexSkrypnyk\Snapshot\Exception\PatchException;
 use AlexSkrypnyk\Snapshot\Index\IndexedFile;
 use AlexSkrypnyk\Snapshot\Patch\Patcher;
@@ -95,7 +96,7 @@ final class PatcherTest extends UnitTestCase {
 
     $result = self::callProtectedMethod(Patcher::class, 'splitLines', [$content]);
 
-    $expected = ['line1', 'line2', 'line3', 'line4'];
+    $expected = ['line1', "line2\r", "line3\rline4"];
     $this->assertSame($expected, $result);
   }
 
@@ -507,6 +508,71 @@ final class PatcherTest extends UnitTestCase {
 
     $this->assertFileExists($dst_file);
     $this->assertSame("line1\nnew line 2\nline3\n", file_get_contents($dst_file));
+  }
+
+  #[DataProvider('dataProviderStartsWithHunk')]
+  public function testStartsWithHunk(string $content, bool $expected): void {
+    $file = self::$sut . '/file.txt';
+    File::dump($file, $content);
+
+    $this->assertSame($expected, Patcher::startsWithHunk($file));
+  }
+
+  public static function dataProviderStartsWithHunk(): \Iterator {
+    yield 'empty file' => ['', FALSE];
+    yield 'no hunk' => ["line\n", FALSE];
+    yield 'marker in text' => ['x @@ y', FALSE];
+    yield 'hunk after text' => ["line\n@@ -1 +1 @@\n-a\n+b\n", FALSE];
+    yield 'text after the header' => ["@@ -1 +1 @@ function\n-a\n+b\n", FALSE];
+    yield 'hunk' => ["@@ -1 +1 @@\n-a\n+b\n", TRUE];
+    yield 'hunk with converted line endings' => ["@@ -1 +1 @@\r\n-a\r\n+b\r\n", TRUE];
+    yield 'empty file diff' => [Patcher::EMPTY_FILE_DIFF, TRUE];
+  }
+
+  /**
+   * Test diffs that Snapshot::diff() does not write itself.
+   */
+  #[DataProvider('dataProviderPatchContent')]
+  public function testPatchContent(?string $source, string|array $diff, string $expected): void {
+    $src = self::$sut . '/src';
+    $dst = self::$sut . '/dst';
+    File::mkdir($src);
+
+    if ($source !== NULL) {
+      File::dump($src . '/file.txt', $source);
+    }
+
+    $this->assertSame(1, (new Patcher($src, $dst))->addDiff($diff, 'file.txt')->patch());
+    $this->assertSame($expected, file_get_contents($dst . '/file.txt'));
+  }
+
+  public static function dataProviderPatchContent(): \Iterator {
+    yield 'no marker, source without a final newline' => ["a\nb", "@@ -1,2 +1,2 @@\n a\n-b\n+c\n", "a\nc"];
+    yield 'no marker, source with a final newline' => ["a\nb\n", "@@ -1,2 +1,2 @@\n a\n-b\n+c\n", "a\nc\n"];
+    yield 'LF diff, CRLF source' => ["a\r\nb\r\n", "@@ -1,2 +1,2 @@\n a\n-b\n+c\n", "a\r\nc\r\n"];
+    yield 'LF diff, CRLF source, no final newline' => ["a\r\nb", "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file\n", "a\r\nc"];
+    yield 'LF diff, mixed source' => ["a\r\nb\n", "@@ -1,2 +1,2 @@\n-a\n+c\n b\n", "c\r\nb\n"];
+    yield 'converted diff, LF source' => ["a\nb\n", "@@ -1,2 +1,2 @@\r\n a\r\n-b\r\n+c\r\n", "a\nc\n"];
+    yield 'converted diff, CRLF source' => ["a\r\nb\r\n", "@@ -1,2 +1,2 @@\r\n a\r\n-b\r\n+c\r\n", "a\r\nc\r\n"];
+    yield 'converted diff, removed final newline' => ["a\n", "@@ -1 +1 @@\r\n-a\r\n+b\r\n\\ No newline at end of file\r\n", 'b'];
+    yield 'diff as an array' => ["a\n", ['@@ -1 +1 @@', '-a', '+b'], "b\n"];
+    yield 'created file, range from 0' => [NULL, "@@ -0,0 +1 @@\n+a\n", "a\n"];
+    yield 'created empty file' => [NULL, Patcher::EMPTY_FILE_DIFF, ''];
+  }
+
+  public function testPatchOverwritesDestination(): void {
+    File::dump(self::$sut . '/src/file.txt', "a\nb\n");
+    File::dump(self::$sut . '/dst/file.txt', "unrelated\n");
+
+    (new Patcher(self::$sut . '/src', self::$sut . '/dst'))->addDiff("@@ -1,2 +1,2 @@\n a\n-b\n+c\n", 'file.txt')->patch();
+
+    $this->assertSame("a\nc\n", file_get_contents(self::$sut . '/dst/file.txt'));
+  }
+
+  public function testPatchMissingSource(): void {
+    $this->expectException(\Exception::class);
+
+    (new Patcher(self::$sut . '/src', self::$sut . '/dst'))->addDiff("@@ -1 +1 @@\n-a\n+b\n", 'file.txt')->patch();
   }
 
 }
