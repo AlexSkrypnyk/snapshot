@@ -271,7 +271,7 @@ build/cache/
 Snapshot matches each kind of rule in a different way:
 
 - **A pattern without a `/`** is matched against the filename, so `*.log` skips every `.log` file at any depth.
-- **A pattern with a `/`** is matched against the path relative to the directory being scanned, so `build/cache/` skips only that directory.
+- **A pattern with a `/`** is matched against the path relative to the directory being scanned, so `build/cache/` skips only that directory. Use `/*` only after a literal directory path, at the end of the pattern, as in `cache/*`. A pattern such as `src/*.php` matches no file.
 - **A `!` rule** applies when either the filename or the relative path matches. It overrides both kinds of skip rule, so `!important.log` keeps that file when `*.log` skips the others.
 - **A `^` rule** is matched against the relative path only. `^composer.lock` applies to the file at the root, and `^*/composer.lock` applies to the files in subdirectories, at any depth.
 - **A `!^` rule** is also matched against the relative path only. It overrides a `^` rule, so `!^composer.lock` compares that file's content.
