@@ -73,7 +73,8 @@ interface ComparerInterface extends RenderableInterface {
    *
    * @return array<string, \AlexSkrypnyk\Snapshot\Compare\Diff|mixed>
    *   An array of diffs that are present in both directories but have different
-   *   content.
+   *   content, or are a symlink in one directory and a regular file in the
+   *   other.
    */
   public function getContentDiffs(?callable $transformer = NULL): array;
 

@@ -788,6 +788,111 @@ final class SnapshotTest extends UnitTestCase {
     $this->assertDirectoriesIdentical(self::$sut . '/actual', self::$sut . '/patched');
   }
 
+  /**
+   * Test changes to and from a symlink.
+   *
+   * A path in the lists of links maps to the target of the link.
+   */
+  #[DataProvider('dataProviderDiffPatchSymlinkChange')]
+  public function testDiffPatchSymlinkChange(array $baseline_files, array $baseline_links, array $actual_files, array $actual_links): void {
+    if (!function_exists('symlink')) {
+      $this->markTestSkipped('Symlinks are not supported on this system.');
+    }
+
+    $same = ['t.txt' => "target\n", 'u.txt' => "other\n", 'dir/t.txt' => "nested\n"];
+
+    foreach (['baseline' => [$baseline_files, $baseline_links], 'actual' => [$actual_files, $actual_links]] as $name => [$files, $links]) {
+      $this->createFiles(self::$sut . '/' . $name, $same + $files);
+      foreach ($links as $link => $target) {
+        $this->createRelativeSymlink(self::$sut . '/' . $name . '/' . $link, $target);
+      }
+    }
+
+    $this->assertNotNull(Snapshot::compare(self::$sut . '/baseline', self::$sut . '/actual')->render());
+
+    Snapshot::diff(self::$sut . '/baseline', self::$sut . '/actual', self::$sut . '/diffs');
+    Snapshot::patch(self::$sut . '/baseline', self::$sut . '/diffs', self::$sut . '/patched');
+
+    foreach (array_keys($actual_links) as $link) {
+      $this->assertTrue(is_link(self::$sut . '/patched/' . $link), sprintf('%s is a symlink.', $link));
+    }
+    foreach ($same + $actual_files as $path => $content) {
+      $this->assertFalse(is_link(self::$sut . '/patched/' . $path), sprintf('%s is a regular file.', $path));
+      $this->assertSame($content, file_get_contents(self::$sut . '/patched/' . $path));
+      $this->assertSame($content, file_get_contents(self::$sut . '/actual/' . $path));
+    }
+    foreach ($same + $baseline_files as $path => $content) {
+      $this->assertSame($content, file_get_contents(self::$sut . '/baseline/' . $path));
+    }
+    $this->assertDirectoriesIdentical(self::$sut . '/actual', self::$sut . '/patched');
+    $this->assertSnapshotMatchesBaseline(self::$sut . '/baseline', self::$sut . '/diffs', self::$sut . '/actual', self::$sut . '/expected');
+  }
+
+  public static function dataProviderDiffPatchSymlinkChange(): \Iterator {
+    $contents = [
+      'same text' => 't.txt',
+      'different text' => "a\nb\n",
+      'empty' => '',
+      'text of the target' => "target\n",
+      '@@' => 'x @@ y',
+      'diff' => "@@ -1 +1 @@\n-target\n+b\n",
+    ];
+
+    foreach (['l.txt', '-l.txt', 'dir/l.txt'] as $path) {
+      foreach ($contents as $name => $content) {
+        yield $path . ', file to link, ' . $name => [[$path => $content], [], [], [$path => 't.txt']];
+        yield $path . ', link to file, ' . $name => [[], [$path => 't.txt'], [$path => $content], []];
+      }
+
+      yield $path . ', link to another target' => [[], [$path => 't.txt'], [], [$path => dirname($path) === '.' ? 'u.txt' : '../u.txt']];
+    }
+
+    yield 'link to a directory, to file' => [[], ['l' => 'dir'], ['l' => 'dir'], []];
+    yield 'file to link to a directory' => [['l' => 'dir'], [], [], ['l' => 'dir']];
+  }
+
+  public function testDiffPatchDeletedNextToUnchangedSymlinkWithPrefix(): void {
+    if (!function_exists('symlink')) {
+      $this->markTestSkipped('Symlinks are not supported on this system.');
+    }
+
+    $this->createFiles(self::$sut . '/baseline', ['t.txt' => 't', 'x' => 'a']);
+    $this->createFiles(self::$sut . '/actual', ['t.txt' => 't']);
+    $this->createRelativeSymlink(self::$sut . '/baseline/-x', 't.txt');
+    $this->createRelativeSymlink(self::$sut . '/actual/-x', 't.txt');
+
+    Snapshot::diff(self::$sut . '/baseline', self::$sut . '/actual', self::$sut . '/diffs');
+    Snapshot::patch(self::$sut . '/baseline', self::$sut . '/diffs', self::$sut . '/patched');
+
+    $this->assertTrue(is_link(self::$sut . '/patched/-x'));
+    $this->assertDirectoriesIdentical(self::$sut . '/actual', self::$sut . '/patched');
+  }
+
+  #[DataProvider('dataProviderCompareRenderDifferentTypes')]
+  public function testCompareRenderDifferentTypes(string $link_directory, string $file_directory, string $expected): void {
+    if (!function_exists('symlink')) {
+      $this->markTestSkipped('Symlinks are not supported on this system.');
+    }
+
+    $this->createFiles(self::$sut . '/' . $link_directory, ['t.txt' => "a\n"]);
+    $this->createFiles(self::$sut . '/' . $file_directory, ['t.txt' => "a\n", 'l.txt' => 't.txt']);
+    $this->createRelativeSymlink(self::$sut . '/' . $link_directory . '/l.txt', 't.txt');
+
+    $comparer = Snapshot::compare(self::$sut . '/baseline', self::$sut . '/actual');
+
+    $this->assertSame(['l.txt'], array_keys($comparer->getContentDiffs()));
+    $this->assertStringContainsString("  l.txt\n" . $expected . "--- DIFF START ---\n@@ -1 +1 @@\n-t.txt\n", (string) $comparer->render());
+    $this->assertStringEndsWith("  l.txt\n" . $expected, (string) $comparer->render(['show_diff' => FALSE]));
+
+    $rules = Rules::create()->ignoreContent('l.txt');
+    $this->assertNull(Snapshot::compare(self::$sut . '/baseline', self::$sut . '/actual', $rules)->render());
+  }
+
+  public static function dataProviderCompareRenderDifferentTypes(): \Iterator {
+    yield 'file to link' => ['actual', 'baseline', "  The file is a symlink in [right] and a regular file in [left].\n"];
+    yield 'link to file' => ['baseline', 'actual', "  The file is a symlink in [left] and a regular file in [right].\n"];
+  }
+
   public function testDiffPatchNewFileWithIgnoredContent(): void {
     $this->createFiles(self::$sut . '/baseline', ['a.txt' => "a\n"]);
     $this->createFiles(self::$sut . '/actual', ['a.txt' => "a\n", 'new.lock' => 'x @@ y']);

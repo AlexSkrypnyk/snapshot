@@ -82,7 +82,7 @@ class Diff implements DiffInterface {
    * Content is considered the same if:
    * - Both files exist, and
    * - Either the content is ignored for at least one file, or
-   * - The content hashes match.
+   * - Both files are symlinks or neither is, and the content hashes match.
    */
   public function isSameContent(): bool {
     if (!$this->existsLeft() || !$this->existsRight()) {
@@ -92,6 +92,10 @@ class Diff implements DiffInterface {
     $is_ignore_content = $this->left->isIgnoreContent() || $this->right->isIgnoreContent();
     if ($is_ignore_content) {
       return TRUE;
+    }
+
+    if ($this->hasDifferentTypes()) {
+      return FALSE;
     }
 
     // Skip for symlinks as metadata may not work reliably.
@@ -151,14 +155,38 @@ class Diff implements DiffInterface {
     $left_content = $diff->existsLeft() ? $diff->getLeft()->getContent() : '';
     $right_content = $diff->existsRight() ? $diff->getRight()->getContent() : '';
 
+    $left_lines = static::splitLines($left_content);
+    $right_lines = static::splitLines($right_content);
+
     $builder = new UnifiedDiffOutputBuilder('', TRUE);
-    $entries = (new Differ($builder))->diffToArray(static::splitLines($left_content), static::splitLines($right_content));
+
+    // A symlink target and file text are not versions of the same content, and
+    // equal lines would produce an empty diff.
+    if ($diff->hasDifferentTypes()) {
+      return $builder->getDiff([
+        ...array_map(static fn(string $line): array => [$line, Differ::REMOVED], $left_lines),
+        ...array_map(static fn(string $line): array => [$line, Differ::ADDED], $right_lines),
+      ]);
+    }
+
+    $entries = (new Differ($builder))->diffToArray($left_lines, $right_lines);
 
     // The builder writes the line ending warning inside a hunk, which makes
     // the hunk invalid.
     $entries = array_filter($entries, static fn(array $entry): bool => $entry[1] !== Differ::DIFF_LINE_END_WARNING);
 
     return $builder->getDiff(array_values($entries));
+  }
+
+  /**
+   * Checks if one file is a symlink and the other is not.
+   *
+   * @return bool
+   *   TRUE if both files exist and exactly one of them is a symlink, FALSE
+   *   otherwise.
+   */
+  public function hasDifferentTypes(): bool {
+    return $this->existsLeft() && $this->existsRight() && $this->left->isLink() !== $this->right->isLink();
   }
 
   /**

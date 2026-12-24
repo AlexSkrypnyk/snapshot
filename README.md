@@ -102,6 +102,8 @@ Snapshot stores a new file as a diff that adds every line when the file contains
 
 `diff()` throws a `SnapshotException` when a deletion marker needs the path of a new or changed file. For example, a snapshot can't store both the deletion of `README.md` and a new file named `-README.md`. Add the new file to the baseline, or [skip](#ignore-rules) it.
 
+A text diff can't describe a symlink. When a file is a symlink in the baseline or in the actual directory, Snapshot stores the changed file or symlink the same way as a new file.
+
 ## 📦 Installation
 
 Snapshot needs PHP 8.3 or later. The assertions also need PHPUnit, which you install separately. To install Snapshot, run the following command in your project's root:
@@ -280,7 +282,7 @@ Snapshot matches each kind of rule in a different way:
 
 Snapshot always skips the `.ignorecontent` file and the `.git/` directory at the root of the scanned directory. A `!` rule can't include them.
 
-Write patterns with a forward slash on every platform. Snapshot also reports relative paths with a forward slash. 2 symlinks match when their targets match. For a target inside the scanned directory, Snapshot compares the path from the link's directory to the target. A link such as `dir/link.txt -> target.txt` then has the same target on Windows and Linux.
+Write patterns with a forward slash on every platform. Snapshot also reports relative paths with a forward slash. A symlink never matches a regular file, unless a `^` rule ignores the file's content. 2 symlinks match when their targets match. For a target inside the scanned directory, Snapshot compares the path from the link's directory to the target. A link such as `dir/link.txt -> target.txt` then has the same target on Windows and Linux.
 
 A snapshot directory can have its own `.ignorecontent` file, which applies to the files stored in that directory. For example, it can skip a `.gitkeep` file.
 
@@ -338,7 +340,7 @@ Snapshot::sync($source, $destination);
 
 - `getAbsentLeftDiffs()` - Files that exist only in the actual directory
 - `getAbsentRightDiffs()` - Files that exist only in the baseline
-- `getContentDiffs()` - Files that exist in both directories with different content
+- `getContentDiffs()` - Files that exist in both directories with different content, or as a symlink in 1 directory and a regular file in the other
 
 ### Fluent Builder API
 

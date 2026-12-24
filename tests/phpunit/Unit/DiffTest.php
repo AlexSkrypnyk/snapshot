@@ -318,6 +318,42 @@ final class DiffTest extends UnitTestCase {
     $this->assertFalse($diff->isSameContent(), 'Symlinks to different directories should not be same');
   }
 
+  #[DataProvider('dataProviderDifferentTypes')]
+  public function testDifferentTypes(string $content, bool $link_is_left, string $expected): void {
+    if (!function_exists('symlink')) {
+      $this->markTestSkipped('Symlinks are not supported on this system.');
+    }
+
+    file_put_contents(self::$sut . '/target.txt', 'target content');
+    file_put_contents(self::$sut . '/file.txt', $content);
+    $this->createRelativeSymlink(self::$sut . '/link.txt', 'target.txt');
+
+    $file = new IndexedFile(self::$sut . '/file.txt', self::$sut);
+    $link = new IndexedFile(self::$sut . '/link.txt', self::$sut);
+    $diff = (new Diff())->setLeft($link_is_left ? $link : $file)->setRight($link_is_left ? $file : $link);
+
+    $this->assertTrue($diff->hasDifferentTypes());
+    $this->assertFalse($diff->isSameContent());
+    $this->assertSame($expected, $diff->render());
+
+    $file->setIgnoreContent();
+    $this->assertTrue($diff->isSameContent(), 'An ignored file matches a file of any type.');
+  }
+
+  public static function dataProviderDifferentTypes(): \Iterator {
+    $marker = "\n\\ No newline at end of file\n";
+
+    yield 'file to link, same text' => ['target.txt', FALSE, '@@ -1 +1 @@' . "\n-target.txt" . $marker . '+target.txt' . $marker];
+    yield 'link to file, same text' => ['target.txt', TRUE, '@@ -1 +1 @@' . "\n-target.txt" . $marker . '+target.txt' . $marker];
+    yield 'file to link, different text' => ["a\nb\n", FALSE, "@@ -1,2 +1 @@\n-a\n-b\n+target.txt" . $marker];
+    yield 'link to empty file' => ['', TRUE, "@@ -1 +1,0 @@\n-target.txt" . $marker];
+  }
+
+  public function testHasDifferentTypesWithSameTypeOrAbsentSide(): void {
+    $this->assertFalse((new Diff())->hasDifferentTypes());
+    $this->assertFalse($this->createDiff('a', 'b')->hasDifferentTypes());
+  }
+
   #[DataProvider('dataProviderRenderFinalNewline')]
   public function testRenderFinalNewline(string $left, string $right, string $expected): void {
     $this->assertSame($expected, $this->createDiff($left, $right)->render());

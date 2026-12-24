@@ -194,8 +194,10 @@ class Patcher implements PatcherInterface {
     $dst_idx = max(0, $dst_idx - 1);
 
     // A hunk without source lines can create a file, so the source file is
-    // optional.
-    $this->srcLines[$src] ??= static::splitLines($src_size === 0 && !File::exists($src) ? '' : File::read($src));
+    // optional. The created file can replace a symlink, whose target is not the
+    // source of the hunk.
+    $is_new = $src_size === 0 && (!File::exists($src) || is_link($src));
+    $this->srcLines[$src] ??= static::splitLines($is_new ? '' : File::read($src));
     // The result is built from the source lines only. An existing destination
     // file is overwritten.
     $this->dstLines[$dst] ??= $this->srcLines[$src];
