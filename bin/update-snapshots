@@ -148,7 +148,7 @@ function setup_signal_handlers(): void {
  * @param int $code
  *   Exit code to report.
  */
-function stop_run(int $code): void {
+function stop_run(int $code): never {
   exit_tui();
   verbose("\nInterrupted - stopping running tests\n");
   kill_all_tasks();
