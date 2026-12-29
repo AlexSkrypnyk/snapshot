@@ -250,7 +250,7 @@ class Comparer implements ComparerInterface {
    * @return string|null
    *   The rendered comparison or NULL if there are no differences.
    */
-  protected static function doRender(IndexInterface $left, IndexInterface $right, Comparer $comparer, array $options = []): ?string {
+  protected static function doRender(IndexInterface $left, IndexInterface $right, self $comparer, array $options = []): ?string {
     $options += [
       'show_diff' => TRUE,
       // Cap on the number of files rendered with a full diff; an unbounded

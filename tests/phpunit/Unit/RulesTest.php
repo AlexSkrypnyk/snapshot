@@ -164,8 +164,8 @@ final class RulesTest extends UnitTestCase {
   #[DataProvider('dataProviderAddMethods')]
   public function testAddMethods(string $method, string $getter, string $pattern): void {
     $rules = new Rules();
-    $rules->$method($pattern);
-    $this->assertSame([$pattern], $rules->$getter());
+    $rules->{$method}($pattern);
+    $this->assertSame([$pattern], $rules->{$getter}());
   }
 
   public static function dataProviderAddMethods(): \Iterator {
@@ -179,12 +179,12 @@ final class RulesTest extends UnitTestCase {
   #[DataProvider('dataProviderAddMethodsAcceptVariadicPatterns')]
   public function testAddMethodsAcceptVariadicPatterns(string $method, string $getter): void {
     $many = new Rules();
-    $many->$method('first', 'second');
-    $this->assertSame(['first', 'second'], $many->$getter());
+    $many->{$method}('first', 'second');
+    $this->assertSame(['first', 'second'], $many->{$getter}());
 
     $none = new Rules();
-    $none->$method();
-    $this->assertSame([], $none->$getter());
+    $none->{$method}();
+    $this->assertSame([], $none->{$getter}());
   }
 
   public static function dataProviderAddMethodsAcceptVariadicPatterns(): \Iterator {

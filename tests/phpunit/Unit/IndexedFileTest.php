@@ -263,7 +263,7 @@ final class IndexedFileTest extends UnitTestCase {
 
     $indexed_file = new IndexedFile($file_path, self::$sut);
 
-    $this->assertNotNull($indexed_file->$method());
+    $this->assertNotNull($indexed_file->{$method}());
   }
 
   public static function dataProviderSplFileInfoMethods(): \Iterator {

@@ -144,7 +144,7 @@ class Diff implements DiffInterface {
    * @return string
    *   The rendered diff.
    */
-  protected static function doRender(Diff $diff, array $options = []): string {
+  protected static function doRender(self $diff, array $options = []): string {
     if ($diff->isSameContent()) {
       return $diff->getLeft()->getContent();
     }

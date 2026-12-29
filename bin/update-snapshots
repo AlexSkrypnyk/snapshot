@@ -133,10 +133,10 @@ function validate_config(array $config): void {
  */
 function setup_signal_handlers(): void {
   if (function_exists('pcntl_signal')) {
-    pcntl_signal(SIGINT, function (): void {
+    pcntl_signal(SIGINT, function (): never {
       stop_run(EXIT_CODE_INTERRUPTED);
     });
-    pcntl_signal(SIGTERM, function (): void {
+    pcntl_signal(SIGTERM, function (): never {
       stop_run(EXIT_CODE_TERMINATED);
     });
   }
@@ -148,7 +148,7 @@ function setup_signal_handlers(): void {
  * @param int $code
  *   Exit code to report.
  */
-function stop_run(int $code): void {
+function stop_run(int $code): never {
   exit_tui();
   verbose("\nInterrupted - stopping running tests\n");
   kill_all_tasks();
